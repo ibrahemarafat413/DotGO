@@ -1,0 +1,101 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function isMe(id) { return signedIn() && uid() == id; }
+    function nd() { return request.resource.data; }
+    function changed() { return nd().diff(resource.data).affectedKeys(); }
+    function tripPath(t) { return /databases/$(db)/documents/trips/$(t); }
+
+    match /users/{userId} {
+      allow read: if signedIn();
+      allow create: if isMe(userId) && nd().ratingCount == 0 && nd().driverVerified == false;
+      allow update: if isMe(userId)
+        && !changed().hasAny(['email', 'ratingAvg', 'ratingCount', 'driverVerified']);
+
+      match /notifications/{nid} {
+        allow read: if isMe(userId);
+        allow create: if signedIn() && nd().senderId == uid() && nd().isRead == false;
+        allow update: if isMe(userId) && changed().hasOnly(['isRead']);
+      }
+    }
+
+    match /areas/{areaId} {
+      allow read: if signedIn();
+    }
+
+    match /trips/{tripId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && nd().driverId == uid()
+        && get(/databases/$(db)/documents/users/$(uid())).data.isDriver == true
+        && nd().status == 'ACTIVE'
+        && nd().totalSeats is int && nd().totalSeats >= 1 && nd().totalSeats <= 6
+        && nd().availableSeats == nd().totalSeats
+        && nd().departureTime > request.time;
+      allow update: if signedIn() && resource.data.driverId == uid() && (
+        // edit details: freely before any seat is taken, then only note / +-30 min
+        (resource.data.status == 'ACTIVE'
+          && !changed().hasAny(['driverId', 'availableSeats', 'totalSeats', 'status'])
+          && (resource.data.availableSeats == resource.data.totalSeats
+              || (changed().hasOnly(['note', 'departureTime', 'updatedAt'])
+                  && nd().departureTime <= resource.data.departureTime + duration.value(30, 'm')
+                  && nd().departureTime >= resource.data.departureTime - duration.value(30, 'm'))))
+        // take one seat (inside the accept transaction)
+        || (resource.data.status == 'ACTIVE'
+          && changed().hasOnly(['availableSeats', 'updatedAt'])
+          && nd().availableSeats == resource.data.availableSeats - 1
+          && nd().availableSeats >= 0)
+        // status moves
+        || (changed().hasOnly(['status', 'updatedAt'])
+          && ((resource.data.status == 'ACTIVE' && nd().status in ['STARTED', 'CANCELLED'])
+              || (resource.data.status == 'STARTED' && nd().status == 'COMPLETED')))
+        // live location while driving
+        || (resource.data.status == 'STARTED' && changed().hasOnly(['live', 'updatedAt']))
+      );
+    }
+
+    // One rating per passenger per completed trip. Never edited or deleted.
+    match /ratings/{ratingId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && ratingId == nd().tripId + '_' + uid()
+        && nd().passengerId == uid()
+        && nd().stars is int && nd().stars >= 1 && nd().stars <= 5
+        && get(tripPath(nd().tripId)).data.status == 'COMPLETED'
+        && get(tripPath(nd().tripId)).data.driverId == nd().driverId
+        && get(/databases/$(db)/documents/rideRequests/$(ratingId)).data.status == 'ACCEPTED';
+    }
+
+    match /rideRequests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.passengerId == uid() || resource.data.driverId == uid());
+
+      allow create: if signedIn()
+        && requestId == nd().tripId + '_' + uid()
+        && nd().passengerId == uid()
+        && nd().status == 'PENDING' && nd().seats == 1
+        && get(tripPath(nd().tripId)).data.status == 'ACTIVE'
+        && get(tripPath(nd().tripId)).data.availableSeats > 0
+        && get(tripPath(nd().tripId)).data.driverId == nd().driverId
+        && nd().driverId != uid();
+
+      allow update: if signedIn()
+        && !changed().hasAny(['tripId', 'driverId', 'passengerId', 'seats']) && (
+        // passenger cancels while pending
+        (resource.data.passengerId == uid() && resource.data.status == 'PENDING' && nd().status == 'CANCELLED')
+        // driver rejects
+        || (resource.data.driverId == uid() && resource.data.status == 'PENDING' && nd().status == 'REJECTED')
+        // driver accepts: the same transaction must take exactly one seat
+        || (resource.data.driverId == uid() && resource.data.status == 'PENDING' && nd().status == 'ACCEPTED'
+            && getAfter(tripPath(resource.data.tripId)).data.availableSeats
+               == get(tripPath(resource.data.tripId)).data.availableSeats - 1)
+        // driver cancels the trip: its requests follow in the same batch
+        || (resource.data.driverId == uid() && resource.data.status in ['PENDING', 'ACCEPTED']
+            && nd().status == 'CANCELLED'
+            && getAfter(tripPath(resource.data.tripId)).data.status == 'CANCELLED')
+      );
+    }
+  }
+}

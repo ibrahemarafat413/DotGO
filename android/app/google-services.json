@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "582390385757",
+    "project_id": "dotgo-d9994",
+    "storage_bucket": "dotgo-d9994.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:582390385757:android:0b58343ff88c9d9fc551b4",
+        "android_client_info": {
+          "package_name": "com.dotgo.dotgo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnFk-6dw2R1jPSDf3qw1E1dms65ut9xNc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
