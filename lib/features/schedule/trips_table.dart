@@ -94,13 +94,13 @@ class TripsTable extends StatelessWidget {
               FlexColumnWidth(1.6),
               FlexColumnWidth(1.2),
               FlexColumnWidth(1.1),
-              FixedColumnWidth(104),
+              FixedColumnWidth(120),
               FixedColumnWidth(84),
             ]
           : <TableColumnWidth>[
               const FixedColumnWidth(82),
               const FlexColumnWidth(),
-              FixedColumnWidth(mine ? 98 : 62),
+              FixedColumnWidth(mine ? 112 : 62),
               if (!mine) const FixedColumnWidth(62),
             ];
       final head = <Widget>[
