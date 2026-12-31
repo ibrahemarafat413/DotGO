@@ -25,14 +25,20 @@ class PassengerHomeScreen extends ConsumerWidget {
     final unread = ref.watch(unreadCountProvider);
     final requests = ref.watch(myRequestsProvider).value ?? const [];
     final now = DateTime.now();
-    final rides = requests.where((r) => r.status == 'ACCEPTED' && r.departureTime.isAfter(now)).toList()
-      ..sort((a, b) => a.departureTime.compareTo(b.departureTime));
+    // The trip decides, not only the clock: a ride stays here while it is under
+    // way and leaves as soon as the driver ends it.
+    final rides = requests.where((r) {
+      if (r.status != 'ACCEPTED' || r.departureTime.isBefore(now.subtract(const Duration(hours: 6)))) return false;
+      final status = ref.watch(tripProvider(r.tripId)).value?.status;
+      if (status == 'STARTED') return true;
+      return (status == null || status == 'ACTIVE') && r.departureTime.isAfter(now);
+    }).toList()..sort((a, b) => a.departureTime.compareTo(b.departureTime));
     final pending = requests.where((r) => r.isPending && r.departureTime.isAfter(now)).length;
     final upcoming = ref.watch(upcomingTripsProvider);
-    final next = filterTripsFor(user, upcoming.value ?? const [])
-        .where((t) => t.departureTime.isAfter(now))
-        .take(4)
-        .toList();
+    final next = filterTripsFor(
+      user,
+      upcoming.value ?? const [],
+    ).where((t) => t.departureTime.isAfter(now)).take(4).toList();
     final firstName = (user?.fullName ?? '').split(' ').first;
     final pad = pagePadding(context, top: 0);
 
@@ -54,8 +60,10 @@ class PassengerHomeScreen extends ConsumerWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(firstName.isEmpty ? 'Welcome' : 'Hi, $firstName',
-                                style: const TextStyle(color: Colors.white, fontSize: 15)),
+                            child: Text(
+                              firstName.isEmpty ? 'Welcome' : 'Hi, $firstName',
+                              style: const TextStyle(color: Colors.white, fontSize: 15),
+                            ),
                           ),
                           IconButton(
                             tooltip: 'Alerts',
@@ -70,9 +78,10 @@ class PassengerHomeScreen extends ConsumerWidget {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text('Where are you heading?',
-                          style: TextStyle(
-                              color: Colors.white, fontSize: 26, height: 1.25, fontWeight: FontWeight.w600)),
+                      const Text(
+                        'Where are you heading?',
+                        style: TextStyle(color: Colors.white, fontSize: 26, height: 1.25, fontWeight: FontWeight.w600),
+                      ),
                       const SizedBox(height: 20),
                       const SearchForm(),
                     ],
@@ -96,8 +105,10 @@ class PassengerHomeScreen extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('Drivers near me', style: TextStyle(fontWeight: FontWeight.w600)),
-                              Text('See who leaves from your area',
-                                  style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                              Text(
+                                'See who leaves from your area',
+                                style: TextStyle(fontSize: 13, color: AppColors.muted),
+                              ),
                             ],
                           ),
                         ),
@@ -113,17 +124,26 @@ class PassengerHomeScreen extends ConsumerWidget {
                       onAction: () => context.go(Routes.requests),
                     ),
                     if (rides.isEmpty)
-                      const Text('Waiting for the driver to accept your request.',
-                          style: TextStyle(color: AppColors.muted)),
+                      const Text(
+                        'Waiting for the driver to accept your request.',
+                        style: TextStyle(color: AppColors.muted),
+                      ),
                     for (final r in rides)
-                      Padding(padding: const EdgeInsets.only(bottom: 10), child: _RideTicket(ride: r)),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _RideTicket(
+                          ride: r,
+                          started: ref.watch(tripProvider(r.tripId)).value?.status == 'STARTED',
+                        ),
+                      ),
                   ],
                   const SizedBox(height: 26),
-                  SectionTitle('Next departures',
-                      action: 'Full table', onAction: () => context.go(Routes.schedule)),
+                  SectionTitle('Next departures', action: 'Full table', onAction: () => context.go(Routes.schedule)),
                   if (upcoming.isLoading)
                     const Padding(
-                        padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
                   else if (upcoming.hasError)
                     Text(friendlyError(upcoming.error!), style: const TextStyle(color: AppColors.danger))
                   else if (next.isEmpty)
@@ -147,9 +167,10 @@ class PassengerHomeScreen extends ConsumerWidget {
 
 /// A confirmed ride, on sign green so it stands apart from open trips.
 class _RideTicket extends StatelessWidget {
-  const _RideTicket({required this.ride});
+  const _RideTicket({required this.ride, required this.started});
 
   final RideRequest ride;
+  final bool started;
 
   @override
   Widget build(BuildContext context) {
@@ -167,10 +188,15 @@ class _RideTicket extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(fmtDayTime(ride.departureTime),
-                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                    child: Text(
+                      fmtDayTime(ride.departureTime),
+                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
                   ),
-                  const Text('Confirmed', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+                  Text(
+                    started ? 'On the way' : 'Confirmed',
+                    style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600),
+                  ),
                 ],
               ),
               const SizedBox(height: 12),

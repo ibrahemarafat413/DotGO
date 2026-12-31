@@ -184,8 +184,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           : async.hasError
               ? friendlyError(async.error!)
               : _areaId == null
-                  ? '${trips.length} trips from ${counts.length} areas'
-                  : '${listed.length} ${listed.length == 1 ? 'trip' : 'trips'} from ${areaById(_areaId!)!.name}',
+                  ? '${_n(trips.length, 'trip')} from ${_n(counts.length, 'area')}'
+                  : '${_n(listed.length, 'trip')} from ${areaById(_areaId!)!.name}',
       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
     );
     Widget card(Trip t) => _MapTripCard(
@@ -287,6 +287,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     );
   }
 }
+
+String _n(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
 class _MapTripCard extends StatelessWidget {
   const _MapTripCard({required this.trip, required this.road, required this.selected, required this.onTap});
