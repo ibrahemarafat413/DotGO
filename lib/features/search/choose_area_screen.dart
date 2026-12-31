@@ -33,7 +33,9 @@ class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
   String _query = '';
   bool _onMap = false;
   bool _locating = false;
-  LatLng _centre = _amman;
+  // Open on the user's own position when it is known.
+  final _here = LocationService.last;
+  late LatLng _centre = _here == null ? _amman : LatLng(_here.lat, _here.lng);
 
   @override
   void dispose() {
@@ -98,7 +100,7 @@ class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
           mapController: _map,
           options: MapOptions(
             initialCenter: _centre,
-            initialZoom: 12.5,
+            initialZoom: _centre == _amman ? 12.5 : 15,
             minZoom: 9,
             maxZoom: 18,
             interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -29,21 +30,49 @@ class LocationService {
   Future<GeoPos> current() async {
     await _ensureAllowed();
     try {
-      final p = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 15)),
-      );
-      return (lat: p.latitude, lng: p.longitude);
+      return _keep(await Geolocator.getCurrentPosition(locationSettings: _settings(const Duration(seconds: 30)))
+          .timeout(const Duration(seconds: 8)));
+    } catch (_) {
+      // A computer that has not moved gives no new reading, only its last one.
+      if (last != null) return (lat: last!.lat, lng: last!.lng);
+    }
+    try {
+      return _keep(await Geolocator.getCurrentPosition(locationSettings: _settings(_oldest))
+          .timeout(const Duration(seconds: 8)));
     } catch (_) {
       throw AppException('Could not read your location. Try again or choose your area.');
     }
   }
 
+  /// The latest reading of this session, from any screen.
+  static GeoFix? last;
+  static DateTime _lastAt = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _oldest = Duration(minutes: 10);
+
+  static GeoPos _keep(Position p) {
+    _lastAt = DateTime.now();
+    last = (lat: p.latitude, lng: p.longitude, accuracy: p.accuracy);
+    return (lat: p.latitude, lng: p.longitude);
+  }
+
+  /// A browser may answer with a reading up to [maxAge] old. Without this,
+  /// Chrome on a computer stays silent until the computer moves.
+  static LocationSettings _settings(Duration maxAge, {int metres = 0}) => kIsWeb
+      ? WebSettings(accuracy: LocationAccuracy.high, distanceFilter: metres, maximumAge: maxAge)
+      : LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: metres);
+
   /// The position as it changes: a new value every time the device moves 5 m.
   Stream<GeoFix> watch() async* {
     await _ensureAllowed();
+    // The device answers only when it moves, so a second screen starts from
+    // the reading the first one already has.
+    if (last != null && DateTime.now().difference(_lastAt) < _oldest) yield last!;
     yield* Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 5),
-    ).map((p) => (lat: p.latitude, lng: p.longitude, accuracy: p.accuracy));
+      locationSettings: _settings(_oldest, metres: 5),
+    ).map((p) {
+      _keep(p);
+      return last!;
+    });
   }
 }
 
