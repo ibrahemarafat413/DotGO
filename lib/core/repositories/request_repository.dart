@@ -5,8 +5,11 @@ import '../models/app_notification.dart';
 import '../models/app_user.dart';
 import '../models/ride_request.dart';
 import '../models/trip.dart';
+import '../services/clock.dart';
+import '../services/location_service.dart';
 import '../utils/format.dart';
 import 'auth_repository.dart';
+import 'trip_repository.dart';
 
 final requestRepositoryProvider = Provider<RequestRepository>(
   (ref) => RequestRepository(ref.watch(firestoreProvider)),
@@ -37,6 +40,12 @@ final incomingRequestsProvider = StreamProvider<List<RideRequest>>((ref) {
       .map((s) => s.docs.map(RideRequest.fromDoc).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
 });
 
+/// The pending requests a driver can still answer: the trip has not left yet.
+final openRequestsProvider = Provider.autoDispose<AsyncValue<List<RideRequest>>>((ref) {
+  ref.watch(clockProvider);
+  return ref.watch(incomingRequestsProvider).whenData((l) => l.where((r) => !r.isExpired).toList());
+});
+
 /// Accepted passengers on one of the signed-in driver's trips.
 final tripPassengersProvider = StreamProvider.autoDispose.family<List<RideRequest>, String>((ref, tripId) {
   final uid = ref.watch(authStateProvider).value?.uid;
@@ -62,8 +71,9 @@ class RequestRepository {
 
   /// Use Case 5. The request id is `tripId_passengerId`, so a second request
   /// for the same trip is rejected by the rules.
-  Future<void> sendRequest({required AppUser me, required String tripId, String message = ''}) async {
+  Future<void> sendRequest({required AppUser me, required String tripId, String message = '', GeoPos? pickup}) async {
     final reqRef = _requests.doc('${tripId}_${me.uid}');
+    final accepted = await _requests.where('passengerId', isEqualTo: me.uid).get();
     try {
       await _db.runTransaction((tx) async {
         final snap = await tx.get(_trip(tripId));
@@ -74,6 +84,12 @@ class RequestRepository {
         if (trip.availableSeats < 1) throw AppException('No seats left on this trip.');
         if (trip.passengerGender != 'any' && trip.passengerGender != me.gender) {
           throw AppException('This driver accepts ${trip.passengerGender} passengers only.');
+        }
+        for (final r in accepted.docs.map(RideRequest.fromDoc)) {
+          if (r.status != 'ACCEPTED' || r.departureTime.isBefore(DateTime.now())) continue;
+          if (r.departureTime.difference(trip.departureTime).abs() < TripRepository.minGap) {
+            throw AppException('You already have a ride at ${fmtDayTime(r.departureTime)}.');
+          }
         }
         tx.set(reqRef, {
           'tripId': trip.id,
@@ -89,6 +105,7 @@ class RequestRepository {
           },
           'seats': 1,
           'message': message.trim(),
+          if (pickup != null) 'pickup': GeoPoint(pickup.lat, pickup.lng),
           'status': 'PENDING',
           'createdAt': FieldValue.serverTimestamp(),
         });
@@ -122,7 +139,7 @@ class RequestRepository {
       if (!tripSnap.exists || !reqSnap.exists) throw AppException('This request no longer exists.');
       final trip = Trip.fromDoc(tripSnap);
       if (reqSnap.data()?['status'] != 'PENDING') throw AppException('This request is no longer pending.');
-      if (!trip.isActive) throw AppException('This trip is no longer active.');
+      if (!trip.isActive || trip.hasDeparted) throw AppException('This trip is no longer active.');
       if (trip.availableSeats < 1) throw AppException('No seats remaining on this trip.');
 
       tx.update(tripSnap.reference, {

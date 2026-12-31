@@ -16,7 +16,17 @@ class AlertsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final alerts = ref.watch(notificationsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Alerts')),
+      appBar: AppBar(
+        title: const Text('Alerts'),
+        actions: [
+          if (ref.watch(unreadCountProvider) > 0)
+            TextButton(
+              onPressed: () => ref.read(notificationActionsProvider).markAllRead(),
+              child: const Text('Mark all read'),
+            ),
+          const SizedBox(width: 12),
+        ],
+      ),
       body: alerts.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(icon: Icons.error_outline, message: friendlyError(e)),
@@ -34,6 +44,9 @@ class AlertsScreen extends ConsumerWidget {
                 'REQUEST_ACCEPTED' => (Icons.check_circle, AppColors.accepted),
                 'REQUEST_REJECTED' => (Icons.cancel, AppColors.rejected),
                 'TRIP_CANCELLED' || 'REQUEST_CANCELLED' => (Icons.event_busy, AppColors.muted),
+                'TRIP_STARTED' => (Icons.directions_car, AppColors.accepted),
+                'TRIP_CHANGED' => (Icons.schedule, AppColors.pending),
+                'TRIP_COMPLETED' => (Icons.flag, AppColors.accepted),
                 _ => (Icons.person_add_alt_1, AppColors.pending),
               };
               return AppCard(

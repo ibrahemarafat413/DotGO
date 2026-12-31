@@ -26,6 +26,10 @@ University St. -> Abdali, rated 5 stars by the passenger (Sara Mohammed).
    The driver needs an upcoming trip posted, otherwise the list is empty.
 7. "Trips" tab: the trips table. Pick a day, tap Seats or JD to sort, then "My rides" / "My trips".
 8. "Map" tab: tap a numbered area to see its trips, then tap a trip card to draw its road.
+9. Allow location on the "Map" tab: the blue dot is you, live. Drag the map to stop following, tap the target button to follow again.
+10. In "Post a trip" or the search, choose "My current location" or "Pin on the map" instead of an area.
+11. "Request ride" asks for a pickup point and a message. After "Accept", both sides get Call and WhatsApp, and the driver gets Directions.
+A trip can be started from one hour before its departure time, and one driver's trips must be 30 minutes apart.
 
 ## Firebase
 Rules: `firestore.rules` (paste into Firestore > Rules > Publish). No indexes are needed.

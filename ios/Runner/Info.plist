@@ -67,6 +67,6 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Dot Go shares your position with your passengers while you drive a trip.</string>
+	<string>Dot Go shows you on the map, finds drivers near you, and shares your position with your passengers while you drive a trip.</string>
 </dict>
 </plist>

@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../../core/data/areas.dart';
+import '../../core/data/spot.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/trip_repository.dart';
 import '../../core/services/location_service.dart';
@@ -28,7 +29,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
   static const _radii = [2.0, 5.0, 10.0, 20.0];
 
   GeoPos? _pos;
-  Area? _area;
+  Spot? _spot;
   String? _problem;
   bool _locating = false;
   double _radius = 5;
@@ -47,7 +48,9 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     });
     try {
       final p = await ref.read(locationServiceProvider).current();
-      if (mounted) _use(p);
+      final spot = Spot.at(p.lat, p.lng);
+      ref.read(showMeProvider.notifier).set(true);
+      if (mounted) _use(spot);
     } catch (e) {
       if (mounted) setState(() => _problem = friendlyError(e));
     } finally {
@@ -55,9 +58,9 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
     }
   }
 
-  void _use(GeoPos p) => setState(() {
-        _pos = p;
-        _area = nearestArea(p.lat, p.lng);
+  void _use(Spot s) => setState(() {
+        _spot = s;
+        _pos = s.pos;
         _problem = null;
       });
 
@@ -79,7 +82,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
       body: ListView(
         padding: pagePadding(context),
         children: [
-          AreaField(label: 'Your area', area: _area, onPicked: (a) => _use((lat: a.lat, lng: a.lng))),
+          AreaField(label: 'Your place', area: _spot, onPicked: _use),
           if (_locating)
             const Padding(padding: EdgeInsets.only(top: 12), child: LinearProgressIndicator()),
           if (_problem != null)
@@ -193,6 +196,7 @@ class _NearbyMap extends StatelessWidget {
                   areaMarker(areaById(e.key)!, count: e.value, selected: false, onTap: () {}),
               ],
             ),
+            const LiveMeLayer(),
             const MapCredit(),
           ],
         ),

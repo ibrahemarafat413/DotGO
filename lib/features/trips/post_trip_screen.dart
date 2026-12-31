@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../../core/data/areas.dart';
+import '../../core/data/spot.dart';
+import '../../core/models/trip.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/trip_repository.dart';
 import '../../core/utils/format.dart';
@@ -12,7 +16,10 @@ import '../search/choose_area_screen.dart';
 
 /// Driver Use Case 3: Post a Trip (FR-4, FR-11, FR-12).
 class PostTripScreen extends ConsumerStatefulWidget {
-  const PostTripScreen({super.key});
+  const PostTripScreen({super.key, this.like});
+
+  /// An earlier trip to post again, with a new date.
+  final Trip? like;
 
   @override
   ConsumerState<PostTripScreen> createState() => _PostTripScreenState();
@@ -21,8 +28,8 @@ class PostTripScreen extends ConsumerStatefulWidget {
 class _PostTripScreenState extends ConsumerState<PostTripScreen> {
   final _price = TextEditingController(text: '2');
   final _note = TextEditingController();
-  Area? _from;
-  Area? _to;
+  Spot? _from;
+  Spot? _to;
   late DateTime _when;
   late int _seats;
   late int _capacity;
@@ -39,6 +46,25 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
     _passengerGender = user?.passengerGenderPref ?? 'any';
     final t = DateTime.now().add(const Duration(hours: 1));
     _when = DateTime(t.year, t.month, t.day, t.hour, (t.minute ~/ 15) * 15);
+    final like = widget.like;
+    if (like != null) {
+      Spot? spot(String areaId, ({double lat, double lng})? at) {
+        final area = areaById(areaId);
+        return at != null ? Spot.at(at.lat, at.lng) : (area == null ? null : Spot.area(area));
+      }
+
+      _from = spot(like.originAreaId, like.startPoint);
+      _to = spot(like.destAreaId, like.endPoint);
+      _seats = like.totalSeats.clamp(1, _capacity);
+      _price.text = fmtPrice(like.pricePerSeat).split(' ').first;
+      _note.text = like.note;
+      _smoking = like.smokingAllowed;
+      _passengerGender = like.passengerGender;
+      // The same time of day, on the next day it is still ahead.
+      final old = like.departureTime;
+      _when = DateTime(t.year, t.month, t.day, old.hour, old.minute);
+      if (!_when.isAfter(DateTime.now())) _when = DateTime(t.year, t.month, t.day + 1, old.hour, old.minute);
+    }
   }
 
   @override
@@ -82,8 +108,10 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
           .read(tripRepositoryProvider)
           .createTrip(
             driver: user,
-            origin: _from!,
-            dest: _to!,
+            origin: _from!.area,
+            dest: _to!.area,
+            startPoint: _from!.point,
+            endPoint: _to!.point,
             departureTime: _when,
             seats: _seats,
             pricePerSeat: price,
@@ -93,7 +121,7 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
           );
       if (!mounted) return;
       showInfo(context, 'Trip posted.');
-      Navigator.of(context).pop();
+      closePage(context);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -122,9 +150,15 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
               }),
             ),
           ),
-          if (_from != null && _to != null && _from != _to) ...[
+          if (_from?.exact ?? false)
+            const Padding(
+              padding: EdgeInsets.only(top: 8, left: 4),
+              child: Text('Passengers will see your starting point. Pick a public place, not your home.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+            ),
+          if (_from != null && _to != null && _from!.area.id != _to!.area.id) ...[
             const SizedBox(height: 10),
-            RouteMap(from: _from!, to: _to!, height: 180),
+            RouteMap.spots(from: _from!, to: _to!),
           ],
           const SizedBox(height: 10),
           Row(
@@ -171,6 +205,7 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
           TextField(
             controller: _price,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,2}\.?\d{0,2}'))],
             decoration: const InputDecoration(
               labelText: 'Cost share per seat',
               suffixText: 'JD',

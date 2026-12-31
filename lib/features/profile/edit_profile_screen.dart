@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/router.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/user_repository.dart';
 import '../../core/utils/format.dart';
@@ -47,7 +48,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
           .updateProfile(user.uid, fullName: _name.text, phone: _phone.text, gender: _gender);
       if (!mounted) return;
       showInfo(context, 'Profile updated.');
-      Navigator.of(context).pop();
+      closePage(context);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {

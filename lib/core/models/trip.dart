@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../services/location_service.dart';
+
 /// Mirrors `trips/{tripId}`.
 class Trip {
   const Trip({
@@ -21,6 +23,8 @@ class Trip {
     this.liveLat,
     this.liveLng,
     this.liveAt,
+    this.startPoint,
+    this.endPoint,
   });
 
   final String id;
@@ -46,6 +50,10 @@ class Trip {
   final double? liveLat;
   final double? liveLng;
   final DateTime? liveAt;
+
+  /// The exact meeting and drop-off points, when the driver pinned them.
+  final GeoPos? startPoint;
+  final GeoPos? endPoint;
   bool get hasLive => liveLat != null && liveLng != null;
 
   String get driverName => driver['name'] as String? ?? 'Driver';
@@ -57,9 +65,25 @@ class Trip {
   bool get isUpcoming => (status == 'ACTIVE' || status == 'STARTED');
   bool get hasDeparted => departureTime.isBefore(DateTime.now());
 
+  /// Passengers wait for a late driver, so a booked trip stays in view for two
+  /// hours after its departure time. An empty one is over at once.
+  static const lateWindow = Duration(hours: 2);
+  bool get isMissed =>
+      isActive && hasDeparted && (takenSeats == 0 || DateTime.now().difference(departureTime) > lateWindow);
+  bool get isCurrent => status == 'STARTED' || (isActive && !isMissed);
+
+  /// A trip can be started from one hour before its departure time.
+  bool get canStart => isCurrent && isActive && departureTime.difference(DateTime.now()).inMinutes < 60;
+  String get shownStatus => isMissed ? 'EXPIRED' : status;
+
   factory Trip.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
     final live = d['live'] as Map<String, dynamic>?;
+    GeoPos? pinned(String flag, String field) {
+      final g = d[field];
+      return d[flag] == true && g is GeoPoint ? (lat: g.latitude, lng: g.longitude) : null;
+    }
+
     return Trip(
       id: doc.id,
       driverId: d['driverId'] as String? ?? '',
@@ -79,6 +103,8 @@ class Trip {
       liveLat: (live?['lat'] as num?)?.toDouble(),
       liveLng: (live?['lng'] as num?)?.toDouble(),
       liveAt: (live?['at'] as Timestamp?)?.toDate(),
+      startPoint: pinned('originExact', 'originLatLng'),
+      endPoint: pinned('destExact', 'destLatLng'),
     );
   }
 }

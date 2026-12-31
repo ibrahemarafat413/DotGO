@@ -34,12 +34,14 @@ void main() {
   final to = areaById('abdali')!;
   final tomorrow = DateTime.now().add(const Duration(days: 1));
 
-  Future<Trip> post({int seats = 2, String passengerGender = 'any'}) async {
+  // Each trip leaves an hour after the one before: a driver can't be in two cars.
+  var posted = 0;
+  Future<Trip> post({int seats = 2, String passengerGender = 'any', DateTime? at}) async {
     final id = await trips.createTrip(
       driver: driver,
       origin: from,
       dest: to,
-      departureTime: tomorrow,
+      departureTime: at ?? tomorrow.add(Duration(hours: posted++)),
       seats: seats,
       pricePerSeat: 2.5,
       smokingAllowed: false,
@@ -56,6 +58,7 @@ void main() {
       (await db.collection('users').doc(uid).collection('notifications').get()).docs.length;
 
   setUp(() {
+    posted = 0;
     db = FakeFirebaseFirestore();
     trips = TripRepository(db);
     requests = RequestRepository(db);
@@ -185,8 +188,10 @@ void main() {
     expect(filterTripsFor(saraFemaleDrivers, all), isEmpty); // driver is male
   });
 
+  final soon = DateTime.now().add(const Duration(minutes: 30));
+
   test('starting and completing a trip alerts accepted passengers only', () async {
-    final trip = await post(seats: 2);
+    final trip = await post(seats: 2, at: soon);
     await requests.sendRequest(me: sara, tripId: trip.id);
     await requests.sendRequest(me: omar, tripId: trip.id);
     await requests.accept(await req(trip.id, 'p1'));
@@ -204,7 +209,7 @@ void main() {
 
   test('a passenger rates a completed trip once, with 1 to 5 stars', () async {
     final ratings = RatingRepository(db);
-    final trip = await post();
+    final trip = await post(at: soon);
     expect(() => ratings.rate(trip: trip, passengerId: 'p1', stars: 5), throwsA(isA<AppException>())); // not completed
     await trips.setStatus(trip, 'STARTED');
     await trips.setStatus(await reloadTrip(trip.id), 'COMPLETED');
@@ -227,7 +232,8 @@ void main() {
 
   test('nearby lists my own area first, then the closest, inside the radius', () async {
     Future<String> postFrom(String area) => trips.createTrip(
-        driver: driver, origin: areaById(area)!, dest: areaById('airport-rd')!, departureTime: tomorrow,
+        driver: driver, origin: areaById(area)!, dest: areaById('airport-rd')!,
+        departureTime: tomorrow.add(Duration(hours: posted++)),
         seats: 2, pricePerSeat: 1, smokingAllowed: false, passengerGender: 'any', note: '');
     final zarqa = await postFrom('zarqa');
     final jubeiha = await postFrom('jubeiha');

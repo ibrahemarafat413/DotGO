@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/theme.dart';
 import '../data/areas.dart';
+import '../services/location_service.dart';
 
 extension AreaPoint on Area {
+  LatLng get point => LatLng(lat, lng);
+}
+
+extension PosPoint on GeoPos {
   LatLng get point => LatLng(lat, lng);
 }
 
@@ -83,6 +89,64 @@ Marker endMarker(LatLng p) => Marker(
         ),
       ),
     );
+
+/// Links a pinned point to the road between the two areas.
+Polyline walkLine(LatLng a, LatLng b) => Polyline(
+      points: [a, b],
+      strokeWidth: 3.5,
+      color: AppColors.primary,
+      pattern: StrokePattern.dashed(segments: const [8, 7]),
+    );
+
+/// Where one passenger waits.
+Marker pickupMarker(LatLng p, {String? label}) => Marker(
+      point: p,
+      width: 34,
+      height: 34,
+      child: Tooltip(
+        message: label ?? 'Pickup point',
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.ink, width: 2.5),
+            boxShadow: _shadow,
+          ),
+          child: const Icon(Icons.person, color: AppColors.primary, size: 19),
+        ),
+      ),
+    );
+
+/// The user's own position, live: a blue dot inside its accuracy circle.
+/// Watches the device only while [showMeProvider] is on and the map is on screen.
+class LiveMeLayer extends ConsumerWidget {
+  const LiveMeLayer({super.key});
+
+  static const blue = Color(0xFF2F7BF6);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(showMeProvider) || !TickerMode.valuesOf(context).enabled) return const SizedBox.shrink();
+    final fix = ref.watch(myLocationProvider).value;
+    if (fix == null) return const SizedBox.shrink();
+    final here = LatLng(fix.lat, fix.lng);
+    return Stack(
+      children: [
+        CircleLayer(circles: [
+          CircleMarker(
+            point: here,
+            radius: fix.accuracy.clamp(5, 2000),
+            useRadiusInMeter: true,
+            color: blue.withValues(alpha: 0.13),
+            borderColor: blue.withValues(alpha: 0.35),
+            borderStrokeWidth: 1,
+          ),
+        ]),
+        MarkerLayer(markers: [meMarker(here)]),
+      ],
+    );
+  }
+}
 
 Marker carMarker(LatLng p) => Marker(
       point: p,
@@ -173,11 +237,12 @@ Marker areaMarker(Area area, {required int count, required bool selected, requir
 
 /// Round white button that floats over a map.
 class MapButton extends StatelessWidget {
-  const MapButton({super.key, required this.icon, required this.tooltip, required this.onPressed});
+  const MapButton({super.key, required this.icon, required this.tooltip, required this.onPressed, this.on = false});
 
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
+  final bool on;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -186,7 +251,7 @@ class MapButton extends StatelessWidget {
         style: IconButton.styleFrom(
           backgroundColor: Colors.white,
           disabledBackgroundColor: Colors.white,
-          foregroundColor: AppColors.ink,
+          foregroundColor: on ? LiveMeLayer.blue : AppColors.ink,
           fixedSize: const Size(44, 44),
           side: const BorderSide(color: AppColors.line),
         ),

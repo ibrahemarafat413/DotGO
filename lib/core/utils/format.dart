@@ -29,6 +29,15 @@ String seatsLeft(int n) => switch (n) {
 
 String fmtKm(double km) => km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
 
+/// How long until [d]: "in 25 min", "in 3 h", or "now" once it has passed.
+String fmtIn(DateTime d) {
+  final left = d.difference(DateTime.now());
+  if (left.inMinutes < 1) return 'now';
+  if (left.inMinutes < 60) return 'in ${left.inMinutes} min';
+  if (left.inHours < 24) return 'in ${left.inHours} h';
+  return 'in ${left.inDays} day${left.inDays == 1 ? '' : 's'}';
+}
+
 String fmtAgo(DateTime d) {
   final diff = DateTime.now().difference(d);
   if (diff.inMinutes < 1) return 'just now';

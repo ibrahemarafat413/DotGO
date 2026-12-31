@@ -76,6 +76,7 @@ class StatusChip extends StatelessWidget {
       'ACTIVE' => (AppColors.accepted, 'Active'),
       'STARTED' => (AppColors.pending, 'On the way'),
       'COMPLETED' => (AppColors.muted, 'Completed'),
+      'EXPIRED' => (AppColors.muted, 'Expired'),
       _ => (AppColors.muted, status),
     };
     return Container(
@@ -156,7 +157,7 @@ class TripCard extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
               ),
               if (showStatus)
-                StatusChip(trip.status)
+                StatusChip(trip.shownStatus)
               else
                 Text(fmtPrice(trip.pricePerSeat),
                     style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 16)),

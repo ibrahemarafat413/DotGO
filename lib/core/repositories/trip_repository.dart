@@ -68,6 +68,14 @@ final nearbyTripsProvider = FutureProvider.autoDispose.family<List<NearbyTrip>, 
   return ref.watch(tripRepositoryProvider).nearby(q);
 });
 
+/// Where a trip really starts and ends: the pinned point, or the area's centre.
+GeoPos? startOf(Trip t) => t.startPoint ?? _centre(t.originAreaId);
+GeoPos? endOf(Trip t) => t.endPoint ?? _centre(t.destAreaId);
+GeoPos? _centre(String areaId) {
+  final a = areaById(areaId);
+  return a == null ? null : (lat: a.lat, lng: a.lng);
+}
+
 class TripRepository {
   TripRepository(this._db);
   final FirebaseFirestore _db;
@@ -84,10 +92,13 @@ class TripRepository {
     required bool smokingAllowed,
     required String passengerGender,
     required String note,
+    GeoPos? startPoint,
+    GeoPos? endPoint,
   }) async {
     if (!driver.isDriver) throw AppException('Set up your vehicle first.');
     if (origin.id == dest.id) throw AppException('Origin and destination must be different.');
     if (!departureTime.isAfter(DateTime.now())) throw AppException('Departure time must be in the future.');
+    await _refuseClash(driver.uid, departureTime);
     final car = driver.driver ?? const {};
     final ref = _trips.doc();
     await ref.set({
@@ -104,10 +115,12 @@ class TripRepository {
       },
       'originAreaId': origin.id,
       'originName': origin.name,
-      'originLatLng': GeoPoint(origin.lat, origin.lng),
+      'originLatLng': GeoPoint(startPoint?.lat ?? origin.lat, startPoint?.lng ?? origin.lng),
+      'originExact': startPoint != null,
       'destAreaId': dest.id,
       'destName': dest.name,
-      'destLatLng': GeoPoint(dest.lat, dest.lng),
+      'destLatLng': GeoPoint(endPoint?.lat ?? dest.lat, endPoint?.lng ?? dest.lng),
+      'destExact': endPoint != null,
       'departureTime': Timestamp.fromDate(departureTime),
       'totalSeats': seats,
       'availableSeats': seats,
@@ -121,6 +134,21 @@ class TripRepository {
     });
     return ref.id;
   }
+
+  /// One driver can't drive two trips at once.
+  Future<void> _refuseClash(String driverId, DateTime at, {String? except}) async {
+    final snap = await _trips.where('driverId', isEqualTo: driverId).get();
+    for (final t in snap.docs.map(Trip.fromDoc)) {
+      if (t.id == except || !t.isCurrent) continue;
+      if (t.departureTime.difference(at).abs() < minGap) {
+        throw AppException('You already have a trip at ${fmtDayTime(t.departureTime)}. '
+            'Leave at least ${minGap.inMinutes} minutes between trips.');
+      }
+    }
+  }
+
+  /// The least time between two trips of one person.
+  static const minGap = Duration(minutes: 30);
 
   /// Active trips between two areas on one day, earliest first.
   Future<List<Trip>> search(TripSearch q) async {
@@ -143,10 +171,38 @@ class TripRepository {
       ..sort((a, b) => a.departureTime.compareTo(b.departureTime));
   }
 
+  /// Trips on that day that start and end near the user's own two points, for
+  /// when no driver goes between exactly the same two areas. Closest first.
+  Future<List<NearbyTrip>> searchAround({
+    required GeoPos from,
+    required GeoPos to,
+    required DateTime day,
+    double radiusKm = 5,
+  }) async {
+    final now = DateTime.now();
+    final dayStart = DateTime(day.year, day.month, day.day);
+    final start = dayStart.isBefore(now) ? now : dayStart;
+    final end = DateTime(day.year, day.month, day.day + 1);
+    if (!end.isAfter(start)) return const [];
+    final snap = await _trips
+        .where('departureTime', isGreaterThan: Timestamp.fromDate(start))
+        .where('departureTime', isLessThan: Timestamp.fromDate(end))
+        .get();
+    final found = <NearbyTrip>[];
+    for (final trip in snap.docs.map(Trip.fromDoc)) {
+      final a = startOf(trip), b = endOf(trip);
+      if (!trip.isActive || a == null || b == null) continue;
+      final km = kmBetween(from, a);
+      if (km > radiusKm || kmBetween(to, b) > radiusKm) continue;
+      found.add((trip: trip, distanceKm: km, sameArea: false));
+    }
+    return found..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+  }
+
   /// Nearby API: drivers leaving in the next 7 days from around the user.
   /// The user's own area comes first, then the closest, then the earliest.
-  /// Distance is measured to the centre of the trip's starting area, because
-  /// trips store an area and not the driver's home position.
+  /// Distance is measured to the driver's meeting point if one was pinned, or
+  /// else to the centre of the starting area.
   Future<List<NearbyTrip>> nearby(NearbyQuery q) async {
     final now = DateTime.now();
     // A range on one field only, so no composite index is needed.
@@ -157,11 +213,11 @@ class TripRepository {
     final myArea = nearestArea(q.lat, q.lng);
     final found = <NearbyTrip>[];
     for (final trip in snap.docs.map(Trip.fromDoc)) {
-      final origin = areaById(trip.originAreaId);
+      final origin = startOf(trip);
       if (!trip.isActive || origin == null) continue;
       final km = distanceKm(q.lat, q.lng, origin.lat, origin.lng);
       if (km > q.radiusKm) continue;
-      found.add((trip: trip, distanceKm: km, sameArea: origin.id == myArea.id));
+      found.add((trip: trip, distanceKm: km, sameArea: trip.originAreaId == myArea.id));
     }
     return found
       ..sort((a, b) {
@@ -173,7 +229,7 @@ class TripRepository {
 
   /// Use Case 4. Once a seat is taken the rules allow only the note and a
   /// departure shift of 30 minutes or less.
-  Future<void> updateTrip(Trip trip, {DateTime? departureTime, double? pricePerSeat, String? note}) {
+  Future<void> updateTrip(Trip trip, {DateTime? departureTime, double? pricePerSeat, String? note}) async {
     final locked = trip.takenSeats > 0;
     if (locked && pricePerSeat != null && pricePerSeat != trip.pricePerSeat) {
       throw AppException('The price is locked once a passenger is accepted.');
@@ -181,12 +237,40 @@ class TripRepository {
     if (locked && departureTime != null && departureTime.difference(trip.departureTime).inMinutes.abs() > 30) {
       throw AppException('With accepted passengers you can move the time by 30 minutes at most.');
     }
-    return _trips.doc(trip.id).update({
+    if (departureTime != null) {
+      if (!departureTime.isAfter(DateTime.now())) throw AppException('Departure time must be in the future.');
+      await _refuseClash(trip.driverId, departureTime, except: trip.id);
+    }
+    final batch = _db.batch();
+    batch.update(_trips.doc(trip.id), {
       if (departureTime != null) 'departureTime': Timestamp.fromDate(departureTime),
       if (!locked && pricePerSeat != null) 'pricePerSeat': pricePerSeat,
       if (note != null) 'note': note.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
+    if (departureTime != null && locked) {
+      final reqs = await _db
+          .collection('rideRequests')
+          .where('driverId', isEqualTo: trip.driverId)
+          .where('tripId', isEqualTo: trip.id)
+          .get();
+      for (final doc in reqs.docs) {
+        if (doc.data()['status'] != 'ACCEPTED') continue;
+        batch.set(
+          _db.collection('users').doc(doc.data()['passengerId'] as String).collection('notifications').doc(),
+          AppNotification.build(
+            type: 'TRIP_CHANGED',
+            title: 'New departure time',
+            body: '${trip.driverName} now leaves at ${fmtDayTime(departureTime)} '
+                '(${trip.originName} → ${trip.destName}).',
+            senderId: trip.driverId,
+            tripId: trip.id,
+            requestId: doc.id,
+          ),
+        );
+      }
+    }
+    await batch.commit();
   }
 
   /// Cancels the trip and every pending or accepted request on it, in one batch,
@@ -221,6 +305,13 @@ class TripRepository {
 
   /// Starts or completes the trip and tells every accepted passenger.
   Future<void> setStatus(Trip trip, String status) async {
+    if (status == 'STARTED' && !trip.canStart) {
+      throw AppException('You can start a trip from one hour before its departure time.');
+    }
+    // Forget where the car was: nobody needs it once the trip is over.
+    if (status == 'COMPLETED' && trip.hasLive) {
+      await _trips.doc(trip.id).update({'live': FieldValue.delete()});
+    }
     final reqs = await _db
         .collection('rideRequests')
         .where('driverId', isEqualTo: trip.driverId)

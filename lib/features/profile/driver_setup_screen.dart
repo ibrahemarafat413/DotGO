@@ -65,7 +65,7 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
       if (!mounted) return;
       showInfo(context, wasDriver ? 'Vehicle updated.' : 'You are now a driver.');
       if (wasDriver) {
-        Navigator.of(context).pop();
+        closePage(context);
       } else {
         context.go(Routes.home);
       }

@@ -55,7 +55,7 @@ void main() {
 
   testWidgets('shows the driver in my area and hides the far one', (tester) async {
     await open(tester, (lat: 32.0140, lng: 35.8730));
-    expect(find.text('University St.'), findsOneWidget);
+    expect(find.text('University St. · exact point'), findsOneWidget);
     expect(find.text('Near Driver'), findsOneWidget);
     expect(find.textContaining('In your area'), findsOneWidget);
     expect(find.text('Far Driver'), findsNothing);

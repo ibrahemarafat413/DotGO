@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/router.dart';
 import 'app/theme.dart';
+import 'core/services/live_tracker.dart';
 import 'core/services/notification_service.dart';
 import 'firebase_options.dart';
 
@@ -21,6 +22,7 @@ class DotGoApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
     ref.watch(notificationWatcherProvider);
+    ref.watch(liveSharingProvider);
     return MaterialApp.router(
       title: 'Dot Go',
       debugShowCheckedModeBanner: false,

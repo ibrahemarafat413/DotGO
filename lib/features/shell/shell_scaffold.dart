@@ -22,7 +22,7 @@ class ShellScaffold extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final driver = ref.watch(currentUserProvider).value?.inDriverMode ?? false;
     final unread = ref.watch(unreadCountProvider);
-    final incoming = driver ? (ref.watch(incomingRequestsProvider).value?.length ?? 0) : 0;
+    final incoming = driver ? (ref.watch(openRequestsProvider).value?.length ?? 0) : 0;
 
     final tabs = <({IconData icon, IconData on, String label, int badge})>[
       (icon: Icons.home_outlined, on: Icons.home, label: 'Home', badge: incoming),

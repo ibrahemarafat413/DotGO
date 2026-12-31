@@ -1,37 +1,75 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/theme.dart';
 import '../../core/data/areas.dart';
+import '../../core/data/spot.dart';
+import '../../core/services/location_service.dart';
+import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/dot_go_logo.dart';
 import '../../core/widgets/map_parts.dart';
 
-/// Opens the area picker and returns the chosen area (or null).
-Future<Area?> pickArea(BuildContext context) {
+/// Opens the place picker and returns the chosen area or exact point (or null).
+Future<Spot?> pickSpot(BuildContext context) {
   return Navigator.of(context, rootNavigator: true)
-      .push<Area>(MaterialPageRoute(builder: (_) => const ChooseAreaScreen()));
+      .push<Spot>(MaterialPageRoute(builder: (_) => const ChooseAreaScreen()));
 }
 
-/// Pick an area from the list (search box, popular chips) or on the map.
-class ChooseAreaScreen extends StatefulWidget {
+/// Pick a place three ways: my current location, an exact point on the map, or
+/// an area from the list.
+class ChooseAreaScreen extends ConsumerStatefulWidget {
   const ChooseAreaScreen({super.key});
 
   @override
-  State<ChooseAreaScreen> createState() => _ChooseAreaScreenState();
+  ConsumerState<ChooseAreaScreen> createState() => _ChooseAreaScreenState();
 }
 
-class _ChooseAreaScreenState extends State<ChooseAreaScreen> {
+class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
+  static const _amman = LatLng(31.985, 35.885);
+  final _map = MapController();
   String _query = '';
   bool _onMap = false;
-  Area? _tapped;
+  bool _locating = false;
+  LatLng _centre = _amman;
+
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
+  Future<GeoPos?> _locate() async {
+    setState(() => _locating = true);
+    try {
+      final p = await ref.read(locationServiceProvider).current();
+      ref.read(showMeProvider.notifier).set(true);
+      return p;
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return null;
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  Future<void> _useMine() async {
+    final p = await _locate();
+    if (p == null || !mounted) return;
+    try {
+      Navigator.of(context).pop(Spot.at(p.lat, p.lng));
+    } catch (e) {
+      showError(context, e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Choose area'),
+        title: Text(_onMap ? 'Pin the exact point' : 'Choose area'),
         actions: [
           TextButton.icon(
             onPressed: () => setState(() => _onMap = !_onMap),
@@ -41,30 +79,67 @@ class _ChooseAreaScreenState extends State<ChooseAreaScreen> {
           const SizedBox(width: 12),
         ],
       ),
-      body: _onMap ? _map() : _list(),
+      body: _onMap ? _mapView() : _list(),
     );
   }
 
-  Widget _map() {
-    final areas = [...kAreas.where((a) => a != _tapped), ?_tapped];
+  /// The pin stays in the middle and the map moves under it.
+  Widget _mapView() {
+    Spot? spot;
+    String? problem;
+    try {
+      spot = Spot.at(_centre.latitude, _centre.longitude);
+    } catch (e) {
+      problem = friendlyError(e);
+    }
     return Stack(
       children: [
         FlutterMap(
-          options: const MapOptions(
-            initialCenter: LatLng(31.985, 35.885),
-            initialZoom: 11.8,
+          mapController: _map,
+          options: MapOptions(
+            initialCenter: _centre,
+            initialZoom: 12.5,
             minZoom: 9,
-            maxZoom: 17,
-            interactionOptions: InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+            maxZoom: 18,
+            interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+            onPositionChanged: (camera, _) {
+              if (camera.center != _centre) setState(() => _centre = camera.center);
+            },
+            onTap: (_, p) => _map.move(p, _map.camera.zoom),
           ),
           children: [
             const BaseTiles(),
             MarkerLayer(markers: [
-              for (final a in areas)
-                areaMarker(a, count: 0, selected: a == _tapped, onTap: () => setState(() => _tapped = a)),
+              for (final a in kAreas)
+                areaMarker(a, count: 0, selected: false, onTap: () => _map.move(a.point, 14)),
             ]),
+            const LiveMeLayer(),
             const MapCredit(alignment: Alignment.topLeft),
           ],
+        ),
+        // The tip of the pin sits exactly on the centre of the map.
+        const IgnorePointer(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 44),
+              child: Icon(Icons.location_on,
+                  size: 46, color: AppColors.ink, shadows: [Shadow(color: Color(0x55000000), blurRadius: 8)]),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 12,
+          top: 12,
+          child: MapButton(
+            icon: Icons.my_location,
+            tooltip: 'My location',
+            onPressed: _locating
+                ? null
+                : () async {
+                    final p = await _locate();
+                    if (p != null && mounted) _map.move(LatLng(p.lat, p.lng), 16);
+                  },
+          ),
         ),
         Positioned(
           left: 0,
@@ -76,22 +151,21 @@ class _ChooseAreaScreenState extends State<ChooseAreaScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: AppCard(
-                  child: _tapped == null
-                      ? const Text('Tap a point on the map to choose an area.',
-                          style: TextStyle(color: AppColors.muted))
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(_tapped!.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                            Text(_tapped!.subtitle, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
-                            const SizedBox(height: 12),
-                            FilledButton(
-                              onPressed: () => Navigator.of(context).pop(_tapped),
-                              child: const Text('Use this area'),
-                            ),
-                          ],
-                        ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(problem ?? 'Near ${spot!.area.name}',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      const Text('Move the map to put the pin on the exact place.',
+                          style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        onPressed: spot == null ? null : () => Navigator.of(context).pop(spot),
+                        child: const Text('Use this point'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -114,6 +188,29 @@ class _ChooseAreaScreenState extends State<ChooseAreaScreen> {
           onChanged: (v) => setState(() => _query = v),
         ),
         if (q.isEmpty) ...[
+          const SizedBox(height: 14),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: _locating
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                      : const Icon(Icons.my_location, color: LiveMeLayer.blue),
+                  title: const Text('My current location', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Uses your real position', style: TextStyle(fontSize: 12.5)),
+                  onTap: _locating ? null : _useMine,
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.location_on_outlined, color: AppColors.primary),
+                  title: const Text('Pin on the map', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Street, gate or building', style: TextStyle(fontSize: 12.5)),
+                  onTap: () => setState(() => _onMap = true),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 22),
           const SectionTitle('Popular'),
           Wrap(
@@ -121,7 +218,7 @@ class _ChooseAreaScreenState extends State<ChooseAreaScreen> {
             runSpacing: 8,
             children: [
               for (final a in kAreas.where((a) => a.popular))
-                ActionChip(label: Text(a.name), onPressed: () => Navigator.of(context).pop(a)),
+                ActionChip(label: Text(a.name), onPressed: () => Navigator.of(context).pop(Spot.area(a))),
             ],
           ),
         ],
@@ -142,7 +239,7 @@ class _ChooseAreaScreenState extends State<ChooseAreaScreen> {
                   ListTile(
                     title: Text(a.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
                     subtitle: Text(a.subtitle, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
-                    onTap: () => Navigator.of(context).pop(a),
+                    onTap: () => Navigator.of(context).pop(Spot.area(a)),
                   ),
                 ],
               ],
@@ -164,17 +261,17 @@ class FromToFields extends StatelessWidget {
     required this.onSwap,
   });
 
-  final Area? from;
-  final Area? to;
-  final ValueChanged<Area> onFrom;
-  final ValueChanged<Area> onTo;
+  final Spot? from;
+  final Spot? to;
+  final ValueChanged<Spot> onFrom;
+  final ValueChanged<Spot> onTo;
   final VoidCallback onSwap;
 
   @override
   Widget build(BuildContext context) {
-    Widget row(String label, Area? area, ValueChanged<Area> onPicked) => InkWell(
+    Widget row(String label, Spot? area, ValueChanged<Spot> onPicked) => InkWell(
           onTap: () async {
-            final a = await pickArea(context);
+            final a = await pickSpot(context);
             if (a != null) onPicked(a);
           },
           child: SizedBox(
@@ -186,7 +283,7 @@ class FromToFields extends StatelessWidget {
               children: [
                 Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                 Text(
-                  area?.name ?? 'Choose area',
+                  area?.label ?? 'Choose area',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -234,15 +331,15 @@ class AreaField extends StatelessWidget {
   const AreaField({super.key, required this.label, required this.area, required this.onPicked});
 
   final String label;
-  final Area? area;
-  final ValueChanged<Area> onPicked;
+  final Spot? area;
+  final ValueChanged<Spot> onPicked;
 
   @override
   Widget build(BuildContext context) {
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       onTap: () async {
-        final picked = await pickArea(context);
+        final picked = await pickSpot(context);
         if (picked != null) onPicked(picked);
       },
       child: Row(
@@ -255,7 +352,7 @@ class AreaField extends StatelessWidget {
               children: [
                 Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                 Text(
-                  area?.name ?? 'Choose area',
+                  area?.label ?? 'Choose area',
                   style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w500,

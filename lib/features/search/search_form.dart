@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
-import '../../core/data/areas.dart';
+import '../../core/data/spot.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import 'choose_area_screen.dart';
@@ -16,8 +16,8 @@ class SearchForm extends StatefulWidget {
 }
 
 class _SearchFormState extends State<SearchForm> {
-  Area? _from;
-  Area? _to;
+  Spot? _from;
+  Spot? _to;
   DateTime _day = DateTime.now();
 
   Future<void> _pickDay() async {
@@ -36,7 +36,7 @@ class _SearchFormState extends State<SearchForm> {
       showInfo(context, 'Choose where you are going from and to.');
       return;
     }
-    if (_from!.id == _to!.id) {
+    if (_from!.area.id == _to!.area.id) {
       showInfo(context, 'Origin and destination must be different.');
       return;
     }

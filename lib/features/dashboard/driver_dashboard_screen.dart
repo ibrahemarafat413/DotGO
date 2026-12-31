@@ -9,6 +9,7 @@ import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/rating_repository.dart';
 import '../../core/repositories/request_repository.dart';
 import '../../core/repositories/trip_repository.dart';
+import '../../core/services/location_service.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/initials_avatar.dart';
@@ -23,11 +24,11 @@ class DriverDashboardScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider).value;
     final rating = user == null ? null : ref.watch(driverRatingProvider(user.uid)).value;
     final trips = ref.watch(myTripsProvider).value ?? const [];
-    final incoming = ref.watch(incomingRequestsProvider);
-    final activeTrips = trips.where((t) => t.status == 'STARTED' || (t.isActive && !t.hasDeparted)).length;
+    final incoming = ref.watch(openRequestsProvider);
+    final upcoming = trips.where((t) => t.isCurrent).toList();
+    final activeTrips = upcoming.length;
     final pendingCount = incoming.value?.length ?? 0;
     // myTrips is newest first, so the last upcoming one leaves soonest.
-    final upcoming = trips.where((t) => t.status == 'STARTED' || (t.isActive && !t.hasDeparted));
     final nextTrip = upcoming.isEmpty ? null : upcoming.last;
     final pad = pagePadding(context, top: 0);
     final firstName = (user?.fullName ?? '').split(' ').first;
@@ -173,6 +174,14 @@ class _IncomingCardState extends ConsumerState<_IncomingCard> {
     }
   }
 
+  String _pickupText(RideRequest r) {
+    final near = nearestArea(r.pickup!.lat, r.pickup!.lng).name;
+    final trip = ref.watch(tripProvider(r.tripId)).value;
+    final start = trip == null ? null : startOf(trip);
+    if (start == null) return 'Own pickup point near $near';
+    return 'Own pickup point near $near, ${fmtKm(kmBetween(r.pickup!, start))} from your start';
+  }
+
   @override
   Widget build(BuildContext context) {
     final r = widget.request;
@@ -202,6 +211,19 @@ class _IncomingCardState extends ConsumerState<_IncomingCard> {
           const SizedBox(height: 10),
           Text('${fmtDayTime(r.departureTime)} · ${r.seats} seat',
               style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          if (r.pickup != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.person_pin_circle_outlined, size: 17, color: AppColors.primary),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(_pickupText(r), style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+                  ),
+                ],
+              ),
+            ),
           if (r.message.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),

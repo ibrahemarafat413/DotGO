@@ -36,7 +36,7 @@ class RequestsScreen extends ConsumerWidget {
           data: (all) => TabBarView(
             children: [
               for (final t in _tabs)
-                _RequestList(all.where((r) => t.$2 == null || r.status == t.$2).toList()),
+                _RequestList(all.where((r) => t.$2 == null || r.shownStatus == t.$2).toList()),
             ],
           ),
         ),
@@ -79,7 +79,7 @@ class _RequestList extends StatelessWidget {
                       ],
                     ),
                   ),
-                  StatusChip(r.status),
+                  StatusChip(r.shownStatus),
                 ],
               ),
               const SizedBox(height: 12),

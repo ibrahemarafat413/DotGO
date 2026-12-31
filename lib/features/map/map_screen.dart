@@ -33,8 +33,17 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   int _days = 7;
   String? _areaId;
   String? _tripId;
-  LatLng? _me;
-  bool _locating = false;
+  bool _follow = true;
+  bool _placed = false; // the camera has gone to me once
+
+  @override
+  void initState() {
+    super.initState();
+    // The map opens on the user's own position.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(showMeProvider.notifier).set(true);
+    });
+  }
 
   @override
   void dispose() {
@@ -69,24 +78,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     ));
   }
 
-  Future<void> _locate() async {
-    setState(() => _locating = true);
-    try {
-      final p = await ref.read(locationServiceProvider).current();
-      if (!mounted) return;
-      final here = LatLng(p.lat, p.lng);
-      setState(() {
-        _me = here;
-        _areaId = nearestArea(p.lat, p.lng).id;
-        _tripId = null;
-      });
-      _rewind();
-      _map.move(here, 13);
-    } catch (e) {
-      if (mounted) showError(context, e);
-    } finally {
-      if (mounted) setState(() => _locating = false);
-    }
+  /// Blue dot on, and the map moves with me until I drag it away.
+  void _followMe() {
+    if (ref.read(myLocationProvider).hasError) ref.invalidate(myLocationProvider);
+    ref.read(showMeProvider.notifier).set(true);
+    setState(() => _follow = true);
+    final fix = ref.read(myLocationProvider).value;
+    if (fix != null) _map.move(LatLng(fix.lat, fix.lng), _map.camera.zoom < 14 ? 15 : _map.camera.zoom);
   }
 
   void _zoom(double by) => _map.move(_map.camera.center, (_map.camera.zoom + by).clamp(9, 18));
@@ -95,6 +93,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   Widget build(BuildContext context) {
     final wide = isWide(context);
     final me = ref.watch(currentUserProvider).value;
+    final showMe = ref.watch(showMeProvider) && TickerMode.valuesOf(context).enabled;
+    final here = showMe ? ref.watch(myLocationProvider) : const AsyncValue<GeoFix>.loading();
+    if (showMe) {
+      ref.listen(myLocationProvider, (_, next) {
+        final fix = next.value;
+        if (fix == null || !_follow || _tripId != null) return;
+        _map.move(LatLng(fix.lat, fix.lng), _placed ? _map.camera.zoom : 13);
+        _placed = true;
+      });
+    }
     final roads = ref.watch(roadRoutesProvider).value;
     final async = ref.watch(upcomingTripsProvider);
     final now = DateTime.now();
@@ -117,6 +125,10 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     List<LatLng> path(Trip t) =>
         roads?.between(t.originAreaId, t.destAreaId)?.points ??
         [areaById(t.originAreaId)!.point, areaById(t.destAreaId)!.point];
+    double? awayKm(Trip t) {
+      final fix = here.value, start = startOf(t);
+      return fix == null || start == null ? null : distanceKm(fix.lat, fix.lng, start.lat, start.lng);
+    }
 
     final faint = <String, Trip>{for (final t in listed) '${t.originAreaId}|${t.destAreaId}': t};
     // Busy areas last, so their markers stay on top.
@@ -136,6 +148,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             minZoom: 9,
             maxZoom: 18,
             interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+            onPositionChanged: (_, byHand) {
+              if (byHand && _follow) setState(() => _follow = false);
+            },
             onTap: (_, _) => setState(() {
               _areaId = null;
               _tripId = null;
@@ -147,18 +162,22 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               if (chosen == null)
                 for (final t in faint.values)
                   Polyline(points: path(t), strokeWidth: 3.5, color: AppColors.primary.withValues(alpha: 0.45)),
-              if (chosen != null) ...roadLines(path(chosen)),
+              if (chosen != null) ...[
+                ...roadLines(path(chosen)),
+                if (chosen.startPoint != null) walkLine(chosen.startPoint!.point, path(chosen).first),
+                if (chosen.endPoint != null) walkLine(path(chosen).last, chosen.endPoint!.point),
+              ],
             ]),
             MarkerLayer(markers: [
               if (chosen == null)
                 for (final a in areas)
                   areaMarker(a, count: counts[a.id] ?? 0, selected: a.id == _areaId, onTap: () => _pickArea(a))
               else ...[
-                startMarker(areaById(chosen.originAreaId)!.point),
-                endMarker(areaById(chosen.destAreaId)!.point),
+                startMarker(startOf(chosen)!.point),
+                endMarker(endOf(chosen)!.point),
               ],
-              if (_me != null) meMarker(_me!),
             ]),
+            const LiveMeLayer(),
             MapCredit(alignment: wide ? Alignment.bottomRight : Alignment.topLeft),
           ],
         ),
@@ -167,7 +186,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           top: 12,
           child: Column(
             children: [
-              MapButton(icon: Icons.my_location, tooltip: 'My location', onPressed: _locating ? null : _locate),
+              MapButton(
+                icon: _follow && here.hasValue ? Icons.my_location : Icons.location_searching,
+                tooltip: 'My location',
+                on: _follow && here.hasValue,
+                onPressed: _followMe,
+              ),
               const SizedBox(height: 8),
               MapButton(icon: Icons.add, tooltip: 'Zoom in', onPressed: () => _zoom(1)),
               const SizedBox(height: 8),
@@ -175,6 +199,13 @@ class _MapScreenState extends ConsumerState<MapScreen> {
             ],
           ),
         ),
+        if (showMe)
+          Positioned(
+            left: 12,
+            top: wide ? 12 : 30,
+            right: 68,
+            child: Align(alignment: Alignment.topLeft, child: _LiveChip(fix: here, onRetry: _followMe)),
+          ),
       ],
     );
 
@@ -192,6 +223,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           trip: t,
           road: roads?.between(t.originAreaId, t.destAreaId),
           selected: t.id == _tripId,
+          awayKm: awayKm(t),
           onTap: () => _pickTrip(t, wide),
         );
     const none = Text('Nothing leaves from here in this period. Tap another area.',
@@ -290,11 +322,53 @@ class _MapScreenState extends ConsumerState<MapScreen> {
 
 String _n(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
 
+/// Says that the blue dot is live and where it is, or why it is missing.
+class _LiveChip extends StatelessWidget {
+  const _LiveChip({required this.fix, required this.onRetry});
+
+  final AsyncValue<GeoFix> fix;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = fix.value;
+    final text = fix.hasError
+        ? friendlyError(fix.error!)
+        : f == null
+            ? 'Finding you…'
+            : 'You, live · near ${nearestArea(f.lat, f.lng).name} · ±${f.accuracy.round()} m';
+    return Material(
+      color: Colors.white,
+      elevation: 2,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: fix.hasError ? onRetry : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(fix.hasError ? Icons.location_off_outlined : Icons.circle,
+                  size: fix.hasError ? 16 : 10, color: fix.hasError ? AppColors.danger : LiveMeLayer.blue),
+              const SizedBox(width: 7),
+              Flexible(child: Text(text, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MapTripCard extends StatelessWidget {
-  const _MapTripCard({required this.trip, required this.road, required this.selected, required this.onTap});
+  const _MapTripCard({required this.trip, required this.road, required this.selected, required this.onTap, this.awayKm});
 
   final Trip trip;
   final RoadRoute? road;
+
+  /// From the user's own position to where the trip starts.
+  final double? awayKm;
   final bool selected;
   final VoidCallback onTap;
 
@@ -334,7 +408,7 @@ class _MapTripCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      [seatsLeft(trip.availableSeats), if (road != null) '${road!.km.toStringAsFixed(1)} km'].join(' · '),
+                      [seatsLeft(trip.availableSeats), if (awayKm != null) '${fmtKm(awayKm!)} from you' else if (road != null) '${road!.km.toStringAsFixed(1)} km'].join(' · '),
                       style: small,
                     ),
                   ),

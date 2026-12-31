@@ -1,11 +1,12 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/repositories/auth_repository.dart';
+import '../core/models/trip.dart';
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
@@ -52,6 +53,10 @@ class Routes {
   static String driver(String uid) => '/driver/$uid';
 }
 
+/// Leaves a full-screen page. Opened from a link or refreshed in a browser, the
+/// page has nothing under it, so go home instead of to a blank screen.
+void closePage(BuildContext context) => context.canPop() ? context.pop() : context.go(Routes.home);
+
 const _publicRoutes = {Routes.splash, Routes.login, Routes.register, Routes.forgot};
 
 /// Re-runs the router's redirect whenever the user signs in or out.
@@ -90,7 +95,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.login, builder: (_, _) => const LoginScreen()),
       GoRoute(path: Routes.register, builder: (_, _) => const RegisterScreen()),
       GoRoute(path: Routes.forgot, builder: (_, _) => const ForgotPasswordScreen()),
-      GoRoute(path: Routes.postTrip, builder: (_, _) => const PostTripScreen()),
+      GoRoute(path: Routes.postTrip, builder: (_, s) => PostTripScreen(like: s.extra is Trip ? s.extra as Trip : null)),
       GoRoute(path: Routes.alerts, builder: (_, _) => const AlertsScreen()),
       GoRoute(path: Routes.nearby, builder: (_, _) => const NearbyScreen()),
       GoRoute(path: Routes.editProfile, builder: (_, _) => const EditProfileScreen()),

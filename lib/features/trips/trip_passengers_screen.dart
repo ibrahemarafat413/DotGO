@@ -6,6 +6,7 @@ import '../../core/repositories/request_repository.dart';
 import '../../core/repositories/trip_repository.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/contact_buttons.dart';
 import '../../core/widgets/initials_avatar.dart';
 
 /// Mockup p.35: seats occupied and the confirmed passengers.
@@ -67,7 +68,8 @@ class TripPassengersScreen extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: AppCard(
-                    child: Row(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                     Row(
                       children: [
                         InitialsAvatar(initials: initialsOf(r.passengerName), size: 40),
                         const SizedBox(width: 12),
@@ -87,6 +89,21 @@ class TripPassengersScreen extends ConsumerWidget {
                         ),
                       ],
                     ),
+                      if (r.message.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text('"${r.message}"', style: const TextStyle(fontSize: 13)),
+                        ),
+                      if (trip?.isCurrent ?? false) ...[
+                        const SizedBox(height: 12),
+                        ContactButtons(
+                          phone: r.passenger['phone'] as String? ?? '',
+                          text: 'Hi ${r.passengerName}, I\'m ${r.driverName}, your Dot Go driver '
+                              '(${r.originName} to ${r.destName}, ${fmtTime(r.departureTime)}).',
+                          goTo: r.pickup ?? (trip == null ? null : startOf(trip)),
+                        ),
+                      ],
+                    ]),
                   ),
                 ),
               if (trip != null && trip.availableSeats > 0)

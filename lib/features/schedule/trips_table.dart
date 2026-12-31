@@ -46,7 +46,7 @@ class TripRow {
         available: t.availableSeats,
         total: t.totalSeats,
         price: t.pricePerSeat,
-        status: mine ? t.status : '',
+        status: mine ? t.shownStatus : '',
       );
 
   factory TripRow.fromRequest(RideRequest r) => TripRow(
@@ -59,7 +59,7 @@ class TripRow {
         available: r.seats,
         total: 0,
         price: (r.trip['pricePerSeat'] as num?)?.toDouble() ?? 0,
-        status: r.status,
+        status: r.shownStatus,
       );
 }
 

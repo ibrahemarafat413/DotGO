@@ -83,8 +83,8 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                 avatar: const Icon(Icons.trip_origin, size: 16, color: AppColors.primary),
                 label: Text(_from == null ? 'From any area' : 'From ${_from!.name}'),
                 onPressed: () async {
-                  final a = await pickArea(context);
-                  if (a != null && mounted) setState(() => _from = a);
+                  final a = await pickSpot(context);
+                  if (a != null && mounted) setState(() => _from = a.area);
                 },
                 deleteButtonTooltipMessage: 'Show all areas',
                 onDeleted: _from == null ? null : () => setState(() => _from = null),

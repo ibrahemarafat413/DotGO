@@ -10,6 +10,7 @@ import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/notification_repository.dart';
 import '../../core/repositories/request_repository.dart';
 import '../../core/repositories/trip_repository.dart';
+import '../../core/services/clock.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
 import '../search/results_screen.dart';
@@ -24,14 +25,14 @@ class PassengerHomeScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider).value;
     final unread = ref.watch(unreadCountProvider);
     final requests = ref.watch(myRequestsProvider).value ?? const [];
+    ref.watch(clockProvider);
     final now = DateTime.now();
     // The trip decides, not only the clock: a ride stays here while it is under
     // way and leaves as soon as the driver ends it.
     final rides = requests.where((r) {
       if (r.status != 'ACCEPTED' || r.departureTime.isBefore(now.subtract(const Duration(hours: 6)))) return false;
-      final status = ref.watch(tripProvider(r.tripId)).value?.status;
-      if (status == 'STARTED') return true;
-      return (status == null || status == 'ACTIVE') && r.departureTime.isAfter(now);
+      final trip = ref.watch(tripProvider(r.tripId)).value;
+      return trip == null ? r.departureTime.isAfter(now) : trip.isCurrent;
     }).toList()..sort((a, b) => a.departureTime.compareTo(b.departureTime));
     final pending = requests.where((r) => r.isPending && r.departureTime.isAfter(now)).length;
     final upcoming = ref.watch(upcomingTripsProvider);
@@ -174,6 +175,7 @@ class _RideTicket extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final left = fmtIn(ride.departureTime);
     return Material(
       color: AppColors.primary,
       borderRadius: BorderRadius.circular(16),
@@ -194,7 +196,7 @@ class _RideTicket extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    started ? 'On the way' : 'Confirmed',
+                    started ? 'On the way' : (left == 'now' ? 'Driver is late' : 'Leaves $left'),
                     style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600),
                   ),
                 ],
