@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/theme.dart';
 import '../../core/repositories/auth_repository.dart';
+import '../../core/widgets/common.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -60,7 +60,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       appBar: AppBar(title: const Text('Create account')),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+          padding: pagePadding(context, max: 440, top: 8),
           child: Form(
             key: _form,
             child: Column(
@@ -112,7 +112,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         child: ChoiceChip(
                           label: SizedBox(width: double.infinity, child: Center(child: Text(g.$2))),
                           selected: _gender == g.$1,
-                          selectedColor: AppColors.redSoft,
                           onSelected: (_) => setState(() => _gender = g.$1),
                         ),
                       ),

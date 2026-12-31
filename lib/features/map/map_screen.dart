@@ -1,0 +1,348 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../app/router.dart';
+import '../../app/theme.dart';
+import '../../core/data/areas.dart';
+import '../../core/data/road_routes.dart';
+import '../../core/models/trip.dart';
+import '../../core/repositories/auth_repository.dart';
+import '../../core/repositories/trip_repository.dart';
+import '../../core/services/location_service.dart';
+import '../../core/utils/format.dart';
+import '../../core/widgets/common.dart';
+import '../../core/widgets/map_parts.dart';
+import '../search/results_screen.dart';
+
+/// All of the coming week's trips on one map. Tap an area to see what leaves
+/// from it; tap a trip to draw its road.
+class MapScreen extends ConsumerStatefulWidget {
+  const MapScreen({super.key});
+
+  @override
+  ConsumerState<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends ConsumerState<MapScreen> {
+  static const _amman = LatLng(31.975, 35.885);
+  final _map = MapController();
+  final _cards = ScrollController();
+  int _days = 7;
+  String? _areaId;
+  String? _tripId;
+  LatLng? _me;
+  bool _locating = false;
+
+  @override
+  void dispose() {
+    _map.dispose();
+    _cards.dispose();
+    super.dispose();
+  }
+
+  void _rewind() {
+    if (_cards.hasClients) _cards.jumpTo(0);
+  }
+
+  void _pickArea(Area a) {
+    setState(() {
+      _areaId = _areaId == a.id ? null : a.id;
+      _tripId = null;
+    });
+    _rewind();
+  }
+
+  void _pickTrip(Trip t, bool wide) {
+    final off = _tripId == t.id;
+    setState(() => _tripId = off ? null : t.id);
+    if (off) return;
+    final a = areaById(t.originAreaId), b = areaById(t.destAreaId);
+    if (a == null || b == null) return;
+    final road = ref.read(roadRoutesProvider).value?.between(a.id, b.id);
+    _map.fitCamera(CameraFit.coordinates(
+      coordinates: road?.points ?? [a.point, b.point],
+      padding: wide ? const EdgeInsets.all(80) : const EdgeInsets.fromLTRB(48, 90, 60, 250),
+      maxZoom: 15,
+    ));
+  }
+
+  Future<void> _locate() async {
+    setState(() => _locating = true);
+    try {
+      final p = await ref.read(locationServiceProvider).current();
+      if (!mounted) return;
+      final here = LatLng(p.lat, p.lng);
+      setState(() {
+        _me = here;
+        _areaId = nearestArea(p.lat, p.lng).id;
+        _tripId = null;
+      });
+      _rewind();
+      _map.move(here, 13);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
+
+  void _zoom(double by) => _map.move(_map.camera.center, (_map.camera.zoom + by).clamp(9, 18));
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = isWide(context);
+    final me = ref.watch(currentUserProvider).value;
+    final roads = ref.watch(roadRoutesProvider).value;
+    final async = ref.watch(upcomingTripsProvider);
+    final now = DateTime.now();
+    final until = DateTime(now.year, now.month, now.day + _days);
+    final open = (async.value ?? const <Trip>[])
+        .where((t) => t.departureTime.isAfter(now) && t.departureTime.isBefore(until))
+        .where((t) => areaById(t.originAreaId) != null && areaById(t.destAreaId) != null)
+        .toList();
+    final trips = (me?.inDriverMode ?? false) ? open : filterTripsFor(me, open, keepFull: true);
+
+    final counts = <String, int>{};
+    for (final t in trips) {
+      counts.update(t.originAreaId, (c) => c + 1, ifAbsent: () => 1);
+    }
+    final listed = _areaId == null ? trips : trips.where((t) => t.originAreaId == _areaId).toList();
+    Trip? chosen;
+    for (final t in listed) {
+      if (t.id == _tripId) chosen = t;
+    }
+    List<LatLng> path(Trip t) =>
+        roads?.between(t.originAreaId, t.destAreaId)?.points ??
+        [areaById(t.originAreaId)!.point, areaById(t.destAreaId)!.point];
+
+    final faint = <String, Trip>{for (final t in listed) '${t.originAreaId}|${t.destAreaId}': t};
+    // Busy areas last, so their markers stay on top.
+    final areas = [...kAreas]..sort((a, b) {
+        if (a.id == _areaId) return 1;
+        if (b.id == _areaId) return -1;
+        return (counts[a.id] ?? 0).compareTo(counts[b.id] ?? 0);
+      });
+
+    final map = Stack(
+      children: [
+        FlutterMap(
+          mapController: _map,
+          options: MapOptions(
+            initialCenter: _amman,
+            initialZoom: 11.6,
+            minZoom: 9,
+            maxZoom: 18,
+            interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+            onTap: (_, _) => setState(() {
+              _areaId = null;
+              _tripId = null;
+            }),
+          ),
+          children: [
+            const BaseTiles(),
+            PolylineLayer(polylines: [
+              if (chosen == null)
+                for (final t in faint.values)
+                  Polyline(points: path(t), strokeWidth: 3.5, color: AppColors.primary.withValues(alpha: 0.45)),
+              if (chosen != null) ...roadLines(path(chosen)),
+            ]),
+            MarkerLayer(markers: [
+              if (chosen == null)
+                for (final a in areas)
+                  areaMarker(a, count: counts[a.id] ?? 0, selected: a.id == _areaId, onTap: () => _pickArea(a))
+              else ...[
+                startMarker(areaById(chosen.originAreaId)!.point),
+                endMarker(areaById(chosen.destAreaId)!.point),
+              ],
+              if (_me != null) meMarker(_me!),
+            ]),
+            MapCredit(alignment: wide ? Alignment.bottomRight : Alignment.topLeft),
+          ],
+        ),
+        Positioned(
+          right: 12,
+          top: 12,
+          child: Column(
+            children: [
+              MapButton(icon: Icons.my_location, tooltip: 'My location', onPressed: _locating ? null : _locate),
+              const SizedBox(height: 8),
+              MapButton(icon: Icons.add, tooltip: 'Zoom in', onPressed: () => _zoom(1)),
+              const SizedBox(height: 8),
+              MapButton(icon: Icons.remove, tooltip: 'Zoom out', onPressed: () => _zoom(-1)),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final title = Text(
+      async.isLoading
+          ? 'Loading trips…'
+          : async.hasError
+              ? friendlyError(async.error!)
+              : _areaId == null
+                  ? '${trips.length} trips from ${counts.length} areas'
+                  : '${listed.length} ${listed.length == 1 ? 'trip' : 'trips'} from ${areaById(_areaId!)!.name}',
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+    );
+    Widget card(Trip t) => _MapTripCard(
+          trip: t,
+          road: roads?.between(t.originAreaId, t.destAreaId),
+          selected: t.id == _tripId,
+          onTap: () => _pickTrip(t, wide),
+        );
+    const none = Text('Nothing leaves from here in this period. Tap another area.',
+        style: TextStyle(fontSize: 13, color: AppColors.muted));
+
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 20,
+        title: const Text('Map'),
+        actions: [
+          SegmentedButton<int>(
+            style: const ButtonStyle(
+                visualDensity: VisualDensity.compact, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            segments: const [
+              ButtonSegment(value: 1, label: Text('Today')),
+              ButtonSegment(value: 7, label: Text('7 days')),
+            ],
+            selected: {_days},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() {
+              _days = s.first;
+              _tripId = null;
+            }),
+          ),
+          const SizedBox(width: 16),
+        ],
+      ),
+      body: wide
+          ? Row(
+              children: [
+                SizedBox(
+                  width: 340,
+                  child: ListView(
+                    controller: _cards,
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                    children: [
+                      title,
+                      const SizedBox(height: 12),
+                      if (listed.isEmpty && async.hasValue) none,
+                      for (final t in listed) Padding(padding: const EdgeInsets.only(bottom: 10), child: card(t)),
+                    ],
+                  ),
+                ),
+                Expanded(child: map),
+              ],
+            )
+          : Stack(
+              children: [
+                Positioned.fill(child: map),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.only(top: 14, bottom: 14),
+                    decoration: const BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                      boxShadow: [BoxShadow(color: Color(0x26000000), blurRadius: 14)],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: title),
+                        const SizedBox(height: 10),
+                        if (listed.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                            child: async.hasValue ? none : const SizedBox(height: 8),
+                          )
+                        else
+                          SingleChildScrollView(
+                            controller: _cards,
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.only(left: 20, right: 10),
+                            child: Row(
+                              children: [
+                                for (final t in listed.take(30))
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 10),
+                                    child: SizedBox(width: 278, child: card(t)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _MapTripCard extends StatelessWidget {
+  const _MapTripCard({required this.trip, required this.road, required this.selected, required this.onTap});
+
+  final Trip trip;
+  final RoadRoute? road;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const small = TextStyle(fontSize: 12, color: AppColors.muted);
+    return Material(
+      color: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: selected ? AppColors.primary : AppColors.line, width: selected ? 2 : 1),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 6, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(fmtDayTime(trip.departureTime),
+                          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    ),
+                    Text(fmtPrice(trip.pricePerSeat),
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              RouteLine(from: trip.originName, to: trip.destName),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      [seatsLeft(trip.availableSeats), if (road != null) '${road!.km.toStringAsFixed(1)} km'].join(' · '),
+                      style: small,
+                    ),
+                  ),
+                  TextButton(onPressed: () => context.push(Routes.trip(trip.id)), child: const Text('Details')),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

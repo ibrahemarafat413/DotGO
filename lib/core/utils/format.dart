@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
-String fmtTime(DateTime d) => DateFormat('hh:mm a').format(d);
+import '../../app/theme.dart';
+
+String fmtTime(DateTime d) => DateFormat('h:mm a').format(d);
 
 String fmtDay(DateTime d) {
   final now = DateTime.now();
@@ -18,6 +20,12 @@ String fmtDay(DateTime d) {
 String fmtDayTime(DateTime d) => '${fmtDay(d)}, ${fmtTime(d)}';
 
 String fmtPrice(num p) => '${NumberFormat('0.##').format(p)} JD';
+
+String seatsLeft(int n) => switch (n) {
+      <= 0 => 'Full',
+      1 => '1 seat left',
+      _ => '$n seats left',
+    };
 
 String fmtKm(double km) => km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(1)} km';
 
@@ -66,7 +74,7 @@ String friendlyError(Object e) {
 }
 
 void showError(BuildContext context, Object e) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e)), backgroundColor: AppColors.danger));
 }
 
 void showInfo(BuildContext context, String message) {

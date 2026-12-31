@@ -18,7 +18,7 @@ class DriverProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final userAsync = ref.watch(userByIdProvider(uid));
     return Scaffold(
-      appBar: AppBar(title: const Text('Driver Profile')),
+      appBar: AppBar(title: const Text('Driver profile')),
       body: userAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(icon: Icons.error_outline, message: friendlyError(e)),
@@ -26,7 +26,7 @@ class DriverProfileScreen extends ConsumerWidget {
           if (user == null) return const EmptyState(icon: Icons.person_off_outlined, message: 'Driver not found.');
           final car = user.driver ?? const {};
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: pagePadding(context),
             children: [
               AppCard(
                 padding: const EdgeInsets.all(20),
@@ -34,7 +34,7 @@ class DriverProfileScreen extends ConsumerWidget {
                   children: [
                     InitialsAvatar(initials: user.initials, size: 76),
                     const SizedBox(height: 12),
-                    Text(user.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                    Text(user.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                     if (user.driverVerified)
                       const Padding(
                         padding: EdgeInsets.only(top: 4),
@@ -43,7 +43,7 @@ class DriverProfileScreen extends ConsumerWidget {
                           children: [
                             Icon(Icons.verified, size: 16, color: AppColors.accepted),
                             SizedBox(width: 4),
-                            Text('Verified Driver',
+                            Text('Verified driver',
                                 style: TextStyle(color: AppColors.accepted, fontWeight: FontWeight.w600)),
                           ],
                         ),
@@ -61,12 +61,12 @@ class DriverProfileScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Vehicle Information', style: TextStyle(fontWeight: FontWeight.w800)),
+                    const Text('Vehicle', style: TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
-                    _Row('Make & Model', '${car['carModel'] ?? '—'}'),
+                    _Row('Make & model', '${car['carModel'] ?? '—'}'),
                     _Row('Color', '${car['carColor'] ?? '—'}'),
-                    _Row('Plate Number', '${car['plateNumber'] ?? '—'}'),
-                    _Row('Seats Available', '${car['seatCapacity'] ?? '—'} passengers'),
+                    _Row('Plate number', '${car['plateNumber'] ?? '—'}'),
+                    _Row('Seats', '${car['seatCapacity'] ?? '—'} passengers'),
                     _Row('AC', car['hasAC'] == true ? 'Yes' : 'No'),
                   ],
                 ),

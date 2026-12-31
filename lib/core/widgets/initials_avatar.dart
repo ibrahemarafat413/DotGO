@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
 
-/// Red-ringed initials avatar, as on the Trip Details and Driver Profile mockups.
 class InitialsAvatar extends StatelessWidget {
-  const InitialsAvatar({super.key, required this.initials, this.size = 44});
+  const InitialsAvatar({super.key, required this.initials, this.size = 44, this.onDark = false});
 
   final String initials;
   final double size;
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -15,17 +15,13 @@ class InitialsAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: AppColors.redSoft,
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.red, width: size > 60 ? 0 : 1.5),
-      ),
+      decoration: BoxDecoration(color: onDark ? AppColors.accent : AppColors.primarySoft, shape: BoxShape.circle),
       child: Text(
         initials.isEmpty ? '?' : initials,
         style: TextStyle(
-          color: AppColors.red,
-          fontWeight: FontWeight.w700,
-          fontSize: size * 0.36,
+          color: onDark ? AppColors.ink : AppColors.primary,
+          fontWeight: FontWeight.w600,
+          fontSize: size * 0.34,
         ),
       ),
     );

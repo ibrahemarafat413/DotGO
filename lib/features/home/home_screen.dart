@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/router.dart';
 import '../../app/theme.dart';
+import '../../core/models/ride_request.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/notification_repository.dart';
 import '../../core/repositories/request_repository.dart';
+import '../../core/repositories/trip_repository.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/initials_avatar.dart';
+import '../search/results_screen.dart';
+import '../search/search_form.dart';
 
-/// Passenger home: confirmed upcoming rides and a shortcut to search.
+/// Passenger home: search, the next confirmed ride and the next departures.
 class PassengerHomeScreen extends ConsumerWidget {
   const PassengerHomeScreen({super.key});
 
@@ -24,105 +28,158 @@ class PassengerHomeScreen extends ConsumerWidget {
     final rides = requests.where((r) => r.status == 'ACCEPTED' && r.departureTime.isAfter(now)).toList()
       ..sort((a, b) => a.departureTime.compareTo(b.departureTime));
     final pending = requests.where((r) => r.isPending && r.departureTime.isAfter(now)).length;
+    final upcoming = ref.watch(upcomingTripsProvider);
+    final next = filterTripsFor(user, upcoming.value ?? const [])
+        .where((t) => t.departureTime.isAfter(now))
+        .take(4)
+        .toList();
     final firstName = (user?.fullName ?? '').split(' ').first;
+    final pad = pagePadding(context, top: 0);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(firstName.isEmpty ? 'Dot Go' : 'Hi, $firstName'),
-        actions: [
-          IconButton(
-            onPressed: () => context.push(Routes.alerts),
-            icon: Badge(
-              isLabelVisible: unread > 0,
-              label: Text('$unread'),
-              child: const Icon(Icons.notifications_outlined),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.circular(20)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            Stack(
               children: [
-                const Text('Where are you heading?',
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                const Text('Share a ride with someone going your way.', style: TextStyle(color: Colors.white)),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: () => context.go(Routes.search),
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.red),
-                  icon: const Icon(Icons.search),
-                  label: const Text('Find a ride'),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: () => context.push(Routes.nearby),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Colors.white),
-                    minimumSize: const Size.fromHeight(50),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                // The green band ends behind the search card.
+                const Positioned.fill(bottom: 120, child: ColoredBox(color: AppColors.primaryDeep)),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pad.left, MediaQuery.paddingOf(context).top + 14, pad.right, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(firstName.isEmpty ? 'Welcome' : 'Hi, $firstName',
+                                style: const TextStyle(color: Colors.white, fontSize: 15)),
+                          ),
+                          IconButton(
+                            tooltip: 'Alerts',
+                            onPressed: () => context.push(Routes.alerts),
+                            color: Colors.white,
+                            icon: Badge(
+                              isLabelVisible: unread > 0,
+                              label: Text('$unread'),
+                              child: const Icon(Icons.notifications_outlined),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text('Where are you heading?',
+                          style: TextStyle(
+                              color: Colors.white, fontSize: 26, height: 1.25, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 20),
+                      const SearchForm(),
+                    ],
                   ),
-                  icon: const Icon(Icons.near_me_outlined),
-                  label: const Text('Drivers near me'),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 24),
-          Row(
-            children: [
-              const Expanded(
-                child: Text('Upcoming rides', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-              ),
-              if (pending > 0)
-                TextButton(onPressed: () => context.go(Routes.requests), child: Text('$pending pending')),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (rides.isEmpty)
-            const AppCard(
-              child: Text('No confirmed rides yet. Accepted requests show up here.',
-                  style: TextStyle(color: AppColors.muted)),
-            ),
-          for (final r in rides)
             Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: AppCard(
-                onTap: () => context.push(Routes.trip(r.tripId)),
-                child: Column(
-                  children: [
-                    Row(
+              padding: pad.copyWith(top: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppCard(
+                    onTap: () => context.push(Routes.nearby),
+                    child: const Row(
                       children: [
-                        InitialsAvatar(initials: initialsOf(r.driverName), size: 40),
-                        const SizedBox(width: 12),
+                        Icon(Icons.near_me_outlined, color: AppColors.primary),
+                        SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(r.driverName, style: const TextStyle(fontWeight: FontWeight.w700)),
-                              Text(fmtDayTime(r.departureTime),
-                                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                              Text('Drivers near me', style: TextStyle(fontWeight: FontWeight.w600)),
+                              Text('See who leaves from your area',
+                                  style: TextStyle(fontSize: 13, color: AppColors.muted)),
                             ],
                           ),
                         ),
-                        const StatusChip('ACCEPTED'),
+                        Icon(Icons.chevron_right, color: AppColors.muted),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    RouteLine(from: r.originName, to: r.destName),
+                  ),
+                  if (rides.isNotEmpty || pending > 0) ...[
+                    const SizedBox(height: 26),
+                    SectionTitle(
+                      rides.isEmpty ? 'Your rides' : 'Your next ride',
+                      action: pending > 0 ? '$pending pending' : null,
+                      onAction: () => context.go(Routes.requests),
+                    ),
+                    if (rides.isEmpty)
+                      const Text('Waiting for the driver to accept your request.',
+                          style: TextStyle(color: AppColors.muted)),
+                    for (final r in rides)
+                      Padding(padding: const EdgeInsets.only(bottom: 10), child: _RideTicket(ride: r)),
                   ],
-                ),
+                  const SizedBox(height: 26),
+                  SectionTitle('Next departures',
+                      action: 'Full table', onAction: () => context.go(Routes.schedule)),
+                  if (upcoming.isLoading)
+                    const Padding(
+                        padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+                  else if (upcoming.hasError)
+                    Text(friendlyError(upcoming.error!), style: const TextStyle(color: AppColors.danger))
+                  else if (next.isEmpty)
+                    const AppCard(
+                      child: Text('No trips in the next 7 days yet.', style: TextStyle(color: AppColors.muted)),
+                    ),
+                  for (final t in next)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TripCard(trip: t, onTap: () => context.push(Routes.trip(t.id))),
+                    ),
+                ],
               ),
             ),
-        ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A confirmed ride, on sign green so it stands apart from open trips.
+class _RideTicket extends StatelessWidget {
+  const _RideTicket({required this.ride});
+
+  final RideRequest ride;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.primary,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => context.push(Routes.trip(ride.tripId)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(fmtDayTime(ride.departureTime),
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                  ),
+                  const Text('Confirmed', style: TextStyle(color: AppColors.accent, fontWeight: FontWeight.w600)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              RouteLine(from: ride.originName, to: ride.destName, onDark: true),
+              const SizedBox(height: 12),
+              Text('With ${ride.driverName}', style: const TextStyle(color: Colors.white, fontSize: 13)),
+            ],
+          ),
+        ),
       ),
     );
   }

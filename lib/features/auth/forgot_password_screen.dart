@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/repositories/auth_repository.dart';
+import '../../core/widgets/common.dart';
 
 class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -43,7 +44,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Reset password')),
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context, max: 440),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

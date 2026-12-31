@@ -7,6 +7,7 @@ import '../../app/theme.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/user_repository.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/common.dart';
 
 /// Driver Use Case 2: vehicle and license details. Saving turns driver mode on.
 class DriverSetupScreen extends ConsumerStatefulWidget {
@@ -82,7 +83,7 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Vehicle information')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context, max: 440),
         child: Form(
           key: _form,
           child: Column(
@@ -139,7 +140,7 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
               ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                activeThumbColor: AppColors.red,
+                activeTrackColor: AppColors.primary,
                 title: const Text('Air conditioning', style: TextStyle(fontWeight: FontWeight.w600)),
                 value: _hasAC,
                 onChanged: (v) => setState(() => _hasAC = v),

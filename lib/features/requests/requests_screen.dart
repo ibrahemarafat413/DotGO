@@ -23,11 +23,10 @@ class RequestsScreen extends ConsumerWidget {
       length: _tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('My Requests'),
+          titleSpacing: 20,
+          title: const Text('My requests'),
           bottom: TabBar(
-            labelColor: AppColors.red,
-            indicatorColor: AppColors.red,
-            unselectedLabelColor: AppColors.muted,
+            labelPadding: EdgeInsets.zero,
             tabs: [for (final t in _tabs) Tab(text: t.$1)],
           ),
         ),
@@ -57,7 +56,7 @@ class _RequestList extends StatelessWidget {
       return const EmptyState(icon: Icons.receipt_long_outlined, message: 'No requests here yet.');
     }
     return ListView.separated(
-      padding: const EdgeInsets.all(20),
+      padding: pagePadding(context),
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (context, i) {

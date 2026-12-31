@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/theme.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/user_repository.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/common.dart';
 
 /// Use Case 2: Manage Profile.
 class EditProfileScreen extends ConsumerStatefulWidget {
@@ -60,7 +60,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Edit profile')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context, max: 440),
         child: Form(
           key: _form,
           child: Column(
@@ -93,7 +93,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       child: ChoiceChip(
                         label: SizedBox(width: double.infinity, child: Center(child: Text(g.$2))),
                         selected: _gender == g.$1,
-                        selectedColor: AppColors.redSoft,
                         onSelected: (_) => setState(() => _gender = g.$1),
                       ),
                     ),

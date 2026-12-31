@@ -19,14 +19,14 @@ class TripPassengersScreen extends ConsumerWidget {
     final trip = ref.watch(tripProvider(tripId)).value;
     final passengers = ref.watch(tripPassengersProvider(tripId));
     return Scaffold(
-      appBar: AppBar(title: const Text('Trip Passengers')),
+      appBar: AppBar(title: const Text('Passengers')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: pagePadding(context),
         children: [
           if (trip != null)
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.circular(18)),
+              decoration: BoxDecoration(color: AppColors.primaryDeep, borderRadius: BorderRadius.circular(16)),
               child: Row(
                 children: [
                   Column(
@@ -36,7 +36,7 @@ class TripPassengersScreen extends ConsumerWidget {
                         TextSpan(children: [
                           TextSpan(
                               text: '${trip.takenSeats}',
-                              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900)),
+                              style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
                           TextSpan(text: '/${trip.totalSeats}', style: const TextStyle(fontSize: 18)),
                         ]),
                         style: const TextStyle(color: Colors.white),
@@ -50,14 +50,14 @@ class TripPassengersScreen extends ConsumerWidget {
                       padding: const EdgeInsets.only(left: 6),
                       child: Icon(
                         i < trip.takenSeats ? Icons.person : Icons.person_outline,
-                        color: Colors.white.withValues(alpha: i < trip.takenSeats ? 1 : 0.5),
+                        color: i < trip.takenSeats ? AppColors.accent : Colors.white54,
                       ),
                     ),
                 ],
               ),
             ),
           const SizedBox(height: 20),
-          const Text('Confirmed Passengers', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const Text('Confirmed', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
           ...passengers.when(
             loading: () => [const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))],

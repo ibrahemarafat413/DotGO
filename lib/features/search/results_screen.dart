@@ -14,9 +14,10 @@ import '../../core/widgets/common.dart';
 
 /// Hides trips the passenger can't or doesn't want to take:
 /// full, their own, or a gender mismatch in either direction (FR-12).
-List<Trip> filterTripsFor(AppUser? me, List<Trip> trips) {
+/// The table and the map pass [keepFull] and show full trips as "Full".
+List<Trip> filterTripsFor(AppUser? me, List<Trip> trips, {bool keepFull = false}) {
   return trips.where((t) {
-    if (t.availableSeats < 1) return false;
+    if (!keepFull && t.availableSeats < 1) return false;
     if (me == null) return true;
     if (t.driverId == me.uid) return false;
     if (t.passengerGender != 'any' && t.passengerGender != me.gender) return false;
@@ -55,7 +56,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: pagePadding(context, top: 0, bottom: 0),
             child: Row(
               children: [
                 Text(fmtDay(widget.day), style: const TextStyle(color: AppColors.muted)),
@@ -63,7 +64,6 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 FilterChip(
                   label: const Text('No smoking'),
                   selected: _noSmokingOnly,
-                  selectedColor: AppColors.redSoft,
                   onSelected: (v) => setState(() => _noSmokingOnly = v),
                 ),
               ],
@@ -85,7 +85,7 @@ class _ResultsScreenState extends ConsumerState<ResultsScreen> {
                 return RefreshIndicator(
                   onRefresh: () async => ref.invalidate(tripSearchProvider(query)),
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(20),
+                    padding: pagePadding(context),
                     itemCount: trips.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 12),
                     itemBuilder: (_, i) => TripCard(

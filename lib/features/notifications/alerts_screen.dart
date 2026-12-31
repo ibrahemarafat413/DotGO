@@ -25,7 +25,7 @@ class AlertsScreen extends ConsumerWidget {
             return const EmptyState(icon: Icons.notifications_none, message: 'No notifications yet.');
           }
           return ListView.separated(
-            padding: const EdgeInsets.all(20),
+            padding: pagePadding(context),
             itemCount: list.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, i) {
@@ -50,7 +50,7 @@ class AlertsScreen extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(n.title, style: TextStyle(fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w800)),
+                          Text(n.title, style: TextStyle(fontWeight: n.isRead ? FontWeight.w600 : FontWeight.w700)),
                           const SizedBox(height: 2),
                           Text(n.body, style: const TextStyle(fontSize: 13)),
                           const SizedBox(height: 4),
@@ -61,7 +61,7 @@ class AlertsScreen extends ConsumerWidget {
                     if (!n.isRead)
                       const Padding(
                         padding: EdgeInsets.only(left: 8, top: 4),
-                        child: Icon(Icons.circle, size: 10, color: AppColors.red),
+                        child: Icon(Icons.circle, size: 10, color: AppColors.primary),
                       ),
                   ],
                 ),

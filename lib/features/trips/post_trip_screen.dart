@@ -6,6 +6,8 @@ import '../../core/data/areas.dart';
 import '../../core/repositories/auth_repository.dart';
 import '../../core/repositories/trip_repository.dart';
 import '../../core/utils/format.dart';
+import '../../core/widgets/common.dart';
+import '../../core/widgets/trip_map.dart';
 import '../search/choose_area_screen.dart';
 
 /// Driver Use Case 3: Post a Trip (FR-4, FR-11, FR-12).
@@ -76,7 +78,9 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
     }
     setState(() => _busy = true);
     try {
-      await ref.read(tripRepositoryProvider).createTrip(
+      await ref
+          .read(tripRepositoryProvider)
+          .createTrip(
             driver: user,
             origin: _from!,
             dest: _to!,
@@ -100,18 +104,38 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Post a Trip')),
+      appBar: AppBar(title: const Text('Post a trip')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: pagePadding(context),
         children: [
-          AreaField(label: 'From', area: _from, onPicked: (a) => setState(() => _from = a)),
-          const SizedBox(height: 10),
-          AreaField(label: 'To', area: _to, dark: true, onPicked: (a) => setState(() => _to = a)),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: FromToFields(
+              from: _from,
+              to: _to,
+              onFrom: (a) => setState(() => _from = a),
+              onTo: (a) => setState(() => _to = a),
+              onSwap: () => setState(() {
+                final t = _from;
+                _from = _to;
+                _to = t;
+              }),
+            ),
+          ),
+          if (_from != null && _to != null && _from != _to) ...[
+            const SizedBox(height: 10),
+            RouteMap(from: _from!, to: _to!, height: 180),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
-                child: _PickerTile(icon: Icons.calendar_today_outlined, label: 'Date', value: fmtDay(_when), onTap: _pickDate),
+                child: _PickerTile(
+                  icon: Icons.calendar_today_outlined,
+                  label: 'Date',
+                  value: fmtDay(_when),
+                  onTap: _pickDate,
+                ),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -122,15 +146,20 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              const Expanded(child: Text('Available seats', style: TextStyle(fontWeight: FontWeight.w600))),
+              const Expanded(
+                child: Text('Available seats', style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
               IconButton.filledTonal(
                 onPressed: _seats > 1 ? () => setState(() => _seats--) : null,
                 icon: const Icon(Icons.remove),
               ),
               SizedBox(
                 width: 40,
-                child: Text('$_seats',
-                    textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                child: Text(
+                  '$_seats',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
               ),
               IconButton.filledTonal(
                 onPressed: _seats < _capacity ? () => setState(() => _seats++) : null,
@@ -152,7 +181,7 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            activeThumbColor: AppColors.red,
+            activeTrackColor: AppColors.primary,
             title: const Text('Smoking allowed', style: TextStyle(fontWeight: FontWeight.w600)),
             value: _smoking,
             onChanged: (v) => setState(() => _smoking = v),
@@ -181,7 +210,10 @@ class _PostTripScreenState extends ConsumerState<PostTripScreen> {
             onPressed: _busy ? null : _submit,
             child: _busy
                 ? const SizedBox(
-                    width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                  )
                 : const Text('Post trip'),
           ),
         ],
@@ -200,28 +232,21 @@ class _PickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.primary, size: 20),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: AppColors.red, size: 20),
-              const SizedBox(width: 10),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                  Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-                ],
-              ),
+              Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
             ],
           ),
-        ),
+        ],
       ),
     );
   }

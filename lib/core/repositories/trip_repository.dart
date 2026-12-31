@@ -25,6 +25,22 @@ final myTripsProvider = StreamProvider<List<Trip>>((ref) {
       .map((s) => s.docs.map(Trip.fromDoc).toList()..sort((a, b) => b.departureTime.compareTo(a.departureTime)));
 });
 
+/// Every trip leaving in the next 7 days, live and earliest first.
+/// Feeds the trips table and the map. A range on one field, so no index.
+final upcomingTripsProvider = StreamProvider<List<Trip>>((ref) {
+  if (ref.watch(authStateProvider).value == null) return Stream.value(const []);
+  final now = DateTime.now();
+  final end = DateTime(now.year, now.month, now.day + 7);
+  return ref
+      .watch(firestoreProvider)
+      .collection('trips')
+      .where('departureTime', isGreaterThan: Timestamp.fromDate(now))
+      .where('departureTime', isLessThan: Timestamp.fromDate(end))
+      .snapshots()
+      .map((s) => s.docs.map(Trip.fromDoc).where((t) => t.isActive).toList()
+        ..sort((a, b) => a.departureTime.compareTo(b.departureTime)));
+});
+
 /// One trip, live (seat count updates in real time).
 final tripProvider = StreamProvider.autoDispose.family<Trip?, String>((ref, tripId) {
   return ref

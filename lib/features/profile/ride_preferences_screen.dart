@@ -43,11 +43,11 @@ class _RidePreferencesScreenState extends ConsumerState<RidePreferencesScreen> {
   Widget build(BuildContext context) {
     final isDriver = ref.watch(currentUserProvider).value?.isDriver ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Ride Preferences')),
+      appBar: AppBar(title: const Text('Ride preferences')),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: pagePadding(context),
         children: [
-          const _Label('I PREFER TO RIDE WITH'),
+          const _Label('I prefer to ride with'),
           for (final o in const [
             ('male', 'Male only', 'Only match with male drivers'),
             ('female', 'Female only', 'Only match with female drivers'),
@@ -64,7 +64,7 @@ class _RidePreferencesScreenState extends ConsumerState<RidePreferencesScreen> {
             ),
           if (isDriver) ...[
             const SizedBox(height: 12),
-            const _Label('I PREFER PASSENGERS WHO ARE'),
+            const _Label('I prefer passengers who are'),
             for (final o in const [
               ('male', 'Male only', 'Accept only male passengers'),
               ('female', 'Female only', 'Accept only female passengers'),
@@ -99,7 +99,7 @@ class _Label extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 10, left: 4),
       child: Text(text,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted, letterSpacing: 0.6)),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
     );
   }
 }

@@ -17,14 +17,14 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final userAsync = ref.watch(currentUserProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(titleSpacing: 20, title: const Text('Profile')),
       body: userAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (user) {
           if (user == null) return const Center(child: CircularProgressIndicator());
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: pagePadding(context),
             children: [
               AppCard(
                 padding: const EdgeInsets.all(20),
@@ -45,7 +45,7 @@ class ProfileScreen extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   child: SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    activeThumbColor: AppColors.red,
+                    activeTrackColor: AppColors.primary,
                     title: const Text('Driver mode', style: TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(user.inDriverMode ? 'Posting trips and handling requests' : 'Searching for rides'),
                     value: user.inDriverMode,
@@ -86,11 +86,7 @@ class ProfileScreen extends ConsumerWidget {
                 onPressed: () => ref.read(authRepositoryProvider).signOut(),
                 icon: const Icon(Icons.logout),
                 label: const Text('Log out'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.red,
-                  minimumSize: const Size.fromHeight(50),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
+                style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
               ),
             ],
           );
@@ -117,7 +113,7 @@ class _MenuTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, color: AppColors.red),
+            Icon(icon, color: AppColors.primary),
             const SizedBox(width: 14),
             Expanded(
               child: Column(

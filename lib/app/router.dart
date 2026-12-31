@@ -12,17 +12,17 @@ import '../features/auth/register_screen.dart';
 import '../features/auth/splash_screen.dart';
 import '../features/dashboard/driver_dashboard_screen.dart';
 import '../features/home/home_screen.dart';
+import '../features/map/map_screen.dart';
 import '../features/notifications/alerts_screen.dart';
 import '../features/profile/driver_setup_screen.dart';
 import '../features/profile/edit_profile_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/profile/ride_preferences_screen.dart';
 import '../features/requests/requests_screen.dart';
+import '../features/schedule/schedule_screen.dart';
 import '../features/search/nearby_screen.dart';
-import '../features/search/search_screen.dart';
 import '../features/shell/shell_scaffold.dart';
 import '../features/trips/driver_profile_screen.dart';
-import '../features/trips/my_trips_screen.dart';
 import '../features/trips/post_trip_screen.dart';
 import '../features/trips/trip_details_screen.dart';
 import '../features/trips/trip_passengers_screen.dart';
@@ -33,9 +33,10 @@ class Routes {
   static const register = '/register';
   static const forgot = '/forgot-password';
 
-  // Tabs. In driver mode: home = dashboard, search = My Trips, requests = Alerts.
+  // Tabs. In driver mode: home = dashboard, requests = Alerts.
   static const home = '/home';
-  static const search = '/search';
+  static const schedule = '/trips';
+  static const map = '/map';
   static const requests = '/requests';
   static const profile = '/profile';
 
@@ -120,10 +121,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(
-              path: Routes.search,
-              builder: (_, _) => const ModeSwitch(passenger: SearchScreen(), driver: MyTripsScreen()),
-            ),
+            GoRoute(path: Routes.schedule, builder: (_, _) => const ScheduleScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: Routes.map, builder: (_, _) => const MapScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(

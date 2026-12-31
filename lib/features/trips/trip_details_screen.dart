@@ -112,14 +112,11 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             if (r.tripId == trip.id) mine = r;
           }
           return ListView(
-            padding: const EdgeInsets.all(20),
+            padding: pagePadding(context),
             children: [
               Row(
                 children: [
-                  Expanded(
-                    child: Text('${trip.originName}  →  ${trip.destName}',
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  ),
+                  Expanded(child: RouteLine(from: trip.originName, to: trip.destName)),
                   if (trip.status != 'ACTIVE') StatusChip(trip.status),
                 ],
               ),
@@ -167,10 +164,11 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                     ),
                     const Divider(height: 28),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _Fact('DEPARTURE', fmtTime(trip.departureTime), sub: fmtDay(trip.departureTime)),
+                        _Fact('Departure', fmtTime(trip.departureTime), sub: fmtDay(trip.departureTime)),
                         _Fact(
-                          'SEATS LEFT',
+                          'Seats left',
                           '${trip.availableSeats} ${trip.availableSeats == 1 ? 'seat' : 'seats'}',
                           red: true,
                         ),
@@ -178,9 +176,10 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                     ),
                     const SizedBox(height: 14),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _Fact('PRICE', fmtPrice(trip.pricePerSeat), red: true, sub: 'cash, per seat'),
-                        _Fact('PASSENGERS', genderLabel(trip.passengerGender),
+                        _Fact('Price', fmtPrice(trip.pricePerSeat), red: true, sub: 'cash, per seat'),
+                        _Fact('Passengers', genderLabel(trip.passengerGender),
                             sub: trip.smokingAllowed ? 'Smoking allowed' : 'No smoking'),
                       ],
                     ),
@@ -232,7 +231,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                     }
                     await _run(() => ref.read(requestRepositoryProvider).cancel(mine), done: 'Request cancelled.');
                   },
-            style: OutlinedButton.styleFrom(foregroundColor: AppColors.red, minimumSize: const Size.fromHeight(50)),
+            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
             child: const Text('Cancel request'),
           ),
         ],
@@ -249,7 +248,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                 ),
         child: Text(unavailable
             ? (trip.availableSeats < 1 && trip.isActive ? 'No seats left' : 'Trip unavailable')
-            : 'Request Ride'),
+            : 'Request ride'),
       ),
     ];
   }
@@ -265,7 +264,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           children: [
             const Expanded(child: Text('Your rating', style: TextStyle(fontWeight: FontWeight.w700))),
             for (var i = 1; i <= 5; i++)
-              Icon(i <= stars ? Icons.star : Icons.star_border, color: AppColors.pending, size: 22),
+              Icon(i <= stars ? Icons.star : Icons.star_border, color: const Color(0xFFE5A800), size: 22),
           ],
         ),
       );
@@ -274,7 +273,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Rate ${trip.driverName}', style: const TextStyle(fontWeight: FontWeight.w800)),
+          Text('Rate ${trip.driverName}', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -282,7 +281,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
               for (var i = 1; i <= 5; i++)
                 IconButton(
                   onPressed: () => setState(() => _stars = i),
-                  icon: Icon(i <= _stars ? Icons.star : Icons.star_border, color: AppColors.pending, size: 34),
+                  icon: Icon(i <= _stars ? Icons.star : Icons.star_border, color: const Color(0xFFE5A800), size: 34),
                 ),
             ],
           ),
@@ -327,7 +326,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                 onPressed: _busy ? null : () => _edit(trip),
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Edit'),
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
               ),
             ),
             const SizedBox(width: 10),
@@ -338,7 +336,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                     : () => _run(() => repo.setStatus(trip, 'STARTED'), done: 'Trip started. Drive safe.'),
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Start trip'),
-                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
               ),
             ),
           ],
@@ -354,7 +351,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
                   if (!await _confirm('Cancel this trip?', warn, 'Cancel trip')) return;
                   await _run(() => repo.cancelTrip(trip), done: 'Trip cancelled.');
                 },
-          style: TextButton.styleFrom(foregroundColor: AppColors.red),
+          style: TextButton.styleFrom(foregroundColor: AppColors.danger),
           child: const Text('Cancel trip'),
         ),
       ],
@@ -364,7 +361,6 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
           onPressed: _busy ? null : () => _run(() => repo.setStatus(trip, 'COMPLETED'), done: 'Trip completed.'),
           icon: const Icon(Icons.flag_outlined),
           label: const Text('End trip'),
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
         ),
       ],
     ];
@@ -386,7 +382,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Edit trip', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const Text('Edit trip', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               if (locked)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
@@ -398,7 +394,7 @@ class _TripDetailsScreenState extends ConsumerState<TripDetailsScreen> {
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.schedule, color: AppColors.red),
+                leading: const Icon(Icons.schedule, color: AppColors.primary),
                 title: Text(fmtDayTime(when)),
                 subtitle: const Text('Departure time'),
                 trailing: const Icon(Icons.chevron_right),
@@ -456,10 +452,10 @@ class _Fact extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label,
-              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.muted, letterSpacing: 0.5)),
+              style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           const SizedBox(height: 2),
           Text(value,
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: red ? AppColors.red : AppColors.ink)),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: red ? AppColors.primary : AppColors.ink)),
           if (sub != null) Text(sub!, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
         ],
       ),

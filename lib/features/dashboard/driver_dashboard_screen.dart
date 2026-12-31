@@ -24,8 +24,12 @@ class DriverDashboardScreen extends ConsumerWidget {
     final rating = user == null ? null : ref.watch(driverRatingProvider(user.uid)).value;
     final trips = ref.watch(myTripsProvider).value ?? const [];
     final incoming = ref.watch(incomingRequestsProvider);
-    final activeTrips = trips.where((t) => t.isUpcoming).length;
+    final activeTrips = trips.where((t) => t.status == 'STARTED' || (t.isActive && !t.hasDeparted)).length;
     final pendingCount = incoming.value?.length ?? 0;
+    // myTrips is newest first, so the last upcoming one leaves soonest.
+    final upcoming = trips.where((t) => t.status == 'STARTED' || (t.isActive && !t.hasDeparted));
+    final nextTrip = upcoming.isEmpty ? null : upcoming.last;
+    final pad = pagePadding(context, top: 0);
     final firstName = (user?.fullName ?? '').split(' ').first;
 
     return Scaffold(
@@ -33,61 +37,62 @@ class DriverDashboardScreen extends ConsumerWidget {
         padding: EdgeInsets.zero,
         children: [
           Container(
-            padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 16, 20, 20),
-            decoration: const BoxDecoration(
-              color: AppColors.ink,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(24)),
-            ),
+            padding: EdgeInsets.fromLTRB(pad.left, MediaQuery.paddingOf(context).top + 18, pad.right, 22),
+            color: AppColors.primaryDeep,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(color: AppColors.red, borderRadius: BorderRadius.circular(20)),
-                  child: const Text('● DRIVER MODE',
-                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
-                ),
-                const SizedBox(height: 12),
                 Row(
                   children: [
                     Expanded(
-                      child: Text("$firstName's Dashboard",
-                          style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Driver mode', style: TextStyle(color: AppColors.accent, fontSize: 14)),
+                          const SizedBox(height: 2),
+                          Text(firstName.isEmpty ? 'Welcome' : 'Hi, $firstName',
+                              style:
+                                  const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
                     ),
-                    InitialsAvatar(initials: user?.initials ?? '', size: 40),
+                    InitialsAvatar(initials: user?.initials ?? '', size: 44, onDark: true),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 Row(
                   children: [
-                    _Stat('$activeTrips', 'Active Trips'),
-                    const SizedBox(width: 10),
-                    _Stat('$pendingCount', 'Requests'),
-                    const SizedBox(width: 10),
-                    _Stat(
-                      (rating == null || rating.count == 0) ? '—' : '${rating.avg.toStringAsFixed(1)}★',
-                      'Rating',
-                      red: true,
-                    ),
+                    _Stat('$activeTrips', 'Active trips'),
+                    _Stat('$pendingCount', 'New requests'),
+                    _Stat((rating == null || rating.count == 0) ? '—' : '${rating.avg.toStringAsFixed(1)} ★', 'Rating'),
                   ],
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () => context.push(Routes.postTrip),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.accent, foregroundColor: AppColors.ink),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Post a trip'),
                 ),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: pad.copyWith(top: 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FilledButton.icon(
-                  onPressed: () => context.push(Routes.postTrip),
-                  icon: const Icon(Icons.add_circle_outline),
-                  label: const Text('Post a New Trip'),
-                ),
-                const SizedBox(height: 24),
+                if (nextTrip != null) ...[
+                  SectionTitle('Your next trip',
+                      action: 'All trips', onAction: () => context.go(Routes.schedule)),
+                  TripCard(
+                      trip: nextTrip, showStatus: true, onTap: () => context.push(Routes.trip(nextTrip.id))),
+                  const SizedBox(height: 26),
+                ],
                 Row(
                   children: [
-                    const Text('Incoming Requests', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    const Text('Incoming requests', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     const SizedBox(width: 8),
                     if (pendingCount > 0)
                       Text('$pendingCount new', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
@@ -119,30 +124,20 @@ class DriverDashboardScreen extends ConsumerWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat(this.value, this.label, {this.red = false});
+  const _Stat(this.value, this.label);
 
   final String value;
   final String label;
-  final bool red;
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value,
-                style: TextStyle(
-                    color: red ? AppColors.red : Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
-            Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w600)),
+          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+        ],
       ),
     );
   }
@@ -203,18 +198,10 @@ class _IncomingCardState extends ConsumerState<_IncomingCard> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(Icons.place, size: 16, color: AppColors.red),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  '${r.originName} → ${r.destName} · ${fmtDayTime(r.departureTime)} · ${r.seats} seat',
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ),
-            ],
-          ),
+          RouteLine(from: r.originName, to: r.destName),
+          const SizedBox(height: 10),
+          Text('${fmtDayTime(r.departureTime)} · ${r.seats} seat',
+              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
           if (r.message.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -233,12 +220,11 @@ class _IncomingCardState extends ConsumerState<_IncomingCard> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: FilledButton.icon(
+                child: OutlinedButton.icon(
                   onPressed: _busy ? null : () => _respond(false),
-                  style: FilledButton.styleFrom(
+                  style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
-                    backgroundColor: AppColors.surface,
-                    foregroundColor: AppColors.ink,
+                    foregroundColor: AppColors.danger,
                   ),
                   icon: const Icon(Icons.close, size: 18),
                   label: const Text('Reject'),

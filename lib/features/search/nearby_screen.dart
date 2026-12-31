@@ -12,6 +12,7 @@ import '../../core/repositories/trip_repository.dart';
 import '../../core/services/location_service.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/map_parts.dart';
 import 'choose_area_screen.dart';
 import 'results_screen.dart';
 
@@ -76,7 +77,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(20),
+        padding: pagePadding(context),
         children: [
           AreaField(label: 'Your area', area: _area, onPicked: (a) => _use((lat: a.lat, lng: a.lng))),
           if (_locating)
@@ -84,7 +85,7 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
           if (_problem != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Text(_problem!, style: const TextStyle(color: AppColors.red)),
+              child: Text(_problem!, style: const TextStyle(color: AppColors.danger)),
             ),
           const SizedBox(height: 12),
           Wrap(
@@ -94,7 +95,6 @@ class _NearbyScreenState extends ConsumerState<NearbyScreen> {
                 ChoiceChip(
                   label: Text('${r.toInt()} km'),
                   selected: _radius == r,
-                  selectedColor: AppColors.redSoft,
                   onSelected: (_) => setState(() => _radius = r),
                 ),
             ],
@@ -164,66 +164,36 @@ class _NearbyMap extends StatelessWidget {
     const distance = Distance();
     final edge = [for (final b in [0.0, 90.0, 180.0, 270.0]) distance.offset(me, radiusKm * 1000, b)];
     return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: SizedBox(
-        height: 240,
+        height: 260,
         child: FlutterMap(
           key: ValueKey((pos, radiusKm)),
           options: MapOptions(
             initialCameraFit: CameraFit.coordinates(coordinates: edge, padding: const EdgeInsets.all(12)),
           ),
           children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.dotgo.dotgo',
-            ),
+            const BaseTiles(),
             CircleLayer(
               circles: [
                 CircleMarker(
                   point: me,
                   radius: radiusKm * 1000,
                   useRadiusInMeter: true,
-                  color: AppColors.red.withValues(alpha: 0.08),
-                  borderColor: AppColors.red.withValues(alpha: 0.5),
+                  color: AppColors.primary.withValues(alpha: 0.08),
+                  borderColor: AppColors.primary.withValues(alpha: 0.5),
                   borderStrokeWidth: 1.5,
                 ),
               ],
             ),
             MarkerLayer(
               markers: [
-                Marker(
-                  point: me,
-                  width: 22,
-                  height: 22,
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Color(0xFF2F7BF6),
-                      shape: BoxShape.circle,
-                      border: Border.fromBorderSide(BorderSide(color: Colors.white, width: 3)),
-                    ),
-                  ),
-                ),
+                meMarker(me),
                 for (final e in counts.entries)
-                  Marker(
-                    point: LatLng(areaById(e.key)!.lat, areaById(e.key)!.lng),
-                    width: 56,
-                    height: 30,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(color: AppColors.ink, borderRadius: BorderRadius.circular(15)),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.directions_car, color: Colors.white, size: 16),
-                          const SizedBox(width: 4),
-                          Text('${e.value}',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                        ],
-                      ),
-                    ),
-                  ),
+                  areaMarker(areaById(e.key)!, count: e.value, selected: false, onTap: () {}),
               ],
             ),
-            const SimpleAttributionWidget(source: Text('OpenStreetMap contributors')),
+            const MapCredit(),
           ],
         ),
       ),
