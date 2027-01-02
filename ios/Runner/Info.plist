@@ -66,6 +66,10 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Dot Go uses the camera to scan your driving license.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Dot Go opens the photo of your driving license that you choose.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dot Go shows you on the map, finds drivers near you, and shares your position with your passengers while you drive a trip.</string>
 </dict>

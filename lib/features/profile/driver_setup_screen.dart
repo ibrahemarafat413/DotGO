@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,9 +7,11 @@ import 'package:go_router/go_router.dart';
 import '../../app/router.dart';
 import '../../app/theme.dart';
 import '../../core/repositories/auth_repository.dart';
+import '../../core/repositories/license_repository.dart';
 import '../../core/repositories/user_repository.dart';
 import '../../core/utils/format.dart';
 import '../../core/widgets/common.dart';
+import '../license/license_field.dart';
 
 /// Driver Use Case 2: vehicle and license details. Saving turns driver mode on.
 class DriverSetupScreen extends ConsumerStatefulWidget {
@@ -19,7 +23,8 @@ class DriverSetupScreen extends ConsumerStatefulWidget {
 
 class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
   final _form = GlobalKey<FormState>();
-  late final TextEditingController _license;
+  Uint8List? _newLicense;
+  bool _licenseMissing = false;
   late final TextEditingController _model;
   late final TextEditingController _color;
   late final TextEditingController _plate;
@@ -31,7 +36,6 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
   void initState() {
     super.initState();
     final d = ref.read(currentUserProvider).value?.driver ?? const {};
-    _license = TextEditingController(text: d['licenseNumber'] as String? ?? '');
     _model = TextEditingController(text: d['carModel'] as String? ?? '');
     _color = TextEditingController(text: d['carColor'] as String? ?? '');
     _plate = TextEditingController(text: d['plateNumber'] as String? ?? '');
@@ -41,7 +45,7 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
 
   @override
   void dispose() {
-    for (final c in [_license, _model, _color, _plate]) {
+    for (final c in [_model, _color, _plate]) {
       c.dispose();
     }
     super.dispose();
@@ -49,13 +53,19 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
 
   Future<void> _save() async {
     final user = ref.read(currentUserProvider).value;
-    if (user == null || !_form.currentState!.validate()) return;
+    if (user == null) return;
+    final complete = _form.currentState!.validate();
+    setState(() => _licenseMissing = _newLicense == null && user.driver?['hasLicense'] != true);
+    if (!complete || _licenseMissing) return;
     final wasDriver = user.isDriver;
     setState(() => _busy = true);
     try {
+      if (_newLicense != null) {
+        await ref.read(licenseRepositoryProvider).save(user.uid, _newLicense!);
+        ref.invalidate(myLicenseProvider);
+      }
       await ref.read(userRepositoryProvider).saveDriver(
             user.uid,
-            licenseNumber: _license.text,
             carModel: _model.text,
             carColor: _color.text,
             plateNumber: _plate.text,
@@ -80,6 +90,7 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final saved = ref.watch(myLicenseProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Vehicle information')),
       body: SingleChildScrollView(
@@ -89,10 +100,14 @@ class _DriverSetupScreenState extends ConsumerState<DriverSetupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextFormField(
-                controller: _license,
-                decoration: const InputDecoration(labelText: 'Driving license number', prefixIcon: Icon(Icons.badge_outlined)),
-                validator: _required,
+              LicenseField(
+                scan: _newLicense ?? saved.value,
+                loading: _newLicense == null && saved.isLoading,
+                missing: _licenseMissing,
+                onScanned: (jpeg) => setState(() {
+                  _newLicense = jpeg;
+                  _licenseMissing = false;
+                }),
               ),
               const SizedBox(height: 14),
               TextFormField(

@@ -36,7 +36,6 @@ class UserRepository {
   /// Saves vehicle details and turns driver mode on.
   Future<void> saveDriver(
     String uid, {
-    required String licenseNumber,
     required String carModel,
     required String carColor,
     required String plateNumber,
@@ -47,7 +46,7 @@ class UserRepository {
       'isDriver': true,
       'activeMode': 'driver',
       'driver': {
-        'licenseNumber': licenseNumber.trim(),
+        'hasLicense': true, // the scan itself is private: see LicenseRepository
         'carModel': carModel.trim(),
         'carColor': carColor.trim(),
         'plateNumber': plateNumber.trim().toUpperCase(),
