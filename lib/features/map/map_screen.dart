@@ -87,8 +87,6 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (fix != null) _map.move(LatLng(fix.lat, fix.lng), _map.camera.zoom < 14 ? 15 : _map.camera.zoom);
   }
 
-  void _zoom(double by) => _map.move(_map.camera.center, (_map.camera.zoom + by).clamp(9, 18));
-
   @override
   Widget build(BuildContext context) {
     final wide = isWide(context);
@@ -193,9 +191,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 onPressed: _followMe,
               ),
               const SizedBox(height: 8),
-              MapButton(icon: Icons.add, tooltip: 'Zoom in', onPressed: () => _zoom(1)),
-              const SizedBox(height: 8),
-              MapButton(icon: Icons.remove, tooltip: 'Zoom out', onPressed: () => _zoom(-1)),
+              ZoomButtons(map: _map),
             ],
           ),
         ),

@@ -14,8 +14,10 @@ import '../../core/widgets/map_parts.dart';
 
 /// Opens the place picker and returns the chosen area or exact point (or null).
 Future<Spot?> pickSpot(BuildContext context) {
-  return Navigator.of(context, rootNavigator: true)
-      .push<Spot>(MaterialPageRoute(builder: (_) => const ChooseAreaScreen()));
+  return Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push<Spot>(MaterialPageRoute(builder: (_) => const ChooseAreaScreen()));
 }
 
 /// Pick a place three ways: my current location, an exact point on the map, or
@@ -111,10 +113,11 @@ class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
           ),
           children: [
             const BaseTiles(),
-            MarkerLayer(markers: [
-              for (final a in kAreas)
-                areaMarker(a, count: 0, selected: false, onTap: () => _map.move(a.point, 14)),
-            ]),
+            MarkerLayer(
+              markers: [
+                for (final a in kAreas) areaMarker(a, count: 0, selected: false, onTap: () => _map.move(a.point, 14)),
+              ],
+            ),
             const LiveMeLayer(),
             const MapCredit(alignment: Alignment.topLeft),
           ],
@@ -124,23 +127,33 @@ class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
           child: Center(
             child: Padding(
               padding: EdgeInsets.only(bottom: 44),
-              child: Icon(Icons.location_on,
-                  size: 46, color: AppColors.ink, shadows: [Shadow(color: Color(0x55000000), blurRadius: 8)]),
+              child: Icon(
+                Icons.location_on,
+                size: 46,
+                color: AppColors.ink,
+                shadows: [Shadow(color: Color(0x55000000), blurRadius: 8)],
+              ),
             ),
           ),
         ),
         Positioned(
           right: 12,
           top: 12,
-          child: MapButton(
-            icon: Icons.my_location,
-            tooltip: 'My location',
-            onPressed: _locating
-                ? null
-                : () async {
-                    final p = await _locate();
-                    if (p != null && mounted) _map.move(LatLng(p.lat, p.lng), 16);
-                  },
+          child: Column(
+            children: [
+              MapButton(
+                icon: Icons.my_location,
+                tooltip: 'My location',
+                onPressed: _locating
+                    ? null
+                    : () async {
+                        final p = await _locate();
+                        if (p != null && mounted) _map.move(LatLng(p.lat, p.lng), 16);
+                      },
+              ),
+              const SizedBox(height: 8),
+              ZoomButtons(map: _map),
+            ],
           ),
         ),
         Positioned(
@@ -157,10 +170,14 @@ class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(problem ?? 'Near ${spot!.area.name}',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                      const Text('Move the map to put the pin on the exact place.',
-                          style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                      Text(
+                        problem ?? 'Near ${spot!.area.name}',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                      ),
+                      const Text(
+                        'Move the map to put the pin on the exact place.',
+                        style: TextStyle(fontSize: 13, color: AppColors.muted),
+                      ),
                       const SizedBox(height: 12),
                       FilledButton(
                         onPressed: spot == null ? null : () => Navigator.of(context).pop(spot),
@@ -229,7 +246,9 @@ class _ChooseAreaScreenState extends ConsumerState<ChooseAreaScreen> {
         if (matches.isEmpty)
           const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: Text('No area matches that search.', style: TextStyle(color: AppColors.muted))),
+            child: Center(
+              child: Text('No area matches that search.', style: TextStyle(color: AppColors.muted)),
+            ),
           )
         else
           AppCard(
@@ -272,32 +291,32 @@ class FromToFields extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget row(String label, Spot? area, ValueChanged<Spot> onPicked) => InkWell(
-          onTap: () async {
-            final a = await pickSpot(context);
-            if (a != null) onPicked(a);
-          },
-          child: SizedBox(
-            height: 62,
-            width: double.infinity,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                Text(
-                  area?.label ?? 'Choose area',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w500,
-                    color: area == null ? AppColors.muted : AppColors.ink,
-                  ),
-                ),
-              ],
+      onTap: () async {
+        final a = await pickSpot(context);
+        if (a != null) onPicked(a);
+      },
+      child: SizedBox(
+        height: 62,
+        width: double.infinity,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            Text(
+              area?.label ?? 'Choose area',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w500,
+                color: area == null ? AppColors.muted : AppColors.ink,
+              ),
             ),
-          ),
-        );
+          ],
+        ),
+      ),
+    );
     return SizedBox(
       height: 125,
       child: Row(
@@ -307,19 +326,23 @@ class FromToFields extends StatelessWidget {
             height: 78,
             child: CustomPaint(
               painter: LanePainter(
-                  vertical: true, start: AppColors.primary, dash: Color(0xFFB4C2BB), end: AppColors.accent),
+                vertical: true,
+                start: AppColors.primary,
+                dash: Color(0xFFB4C2BB),
+                end: AppColors.accent,
+              ),
             ),
           ),
           const SizedBox(width: 16),
-          Expanded(
-            child: Column(children: [row('From', from, onFrom), const Divider(height: 1), row('To', to, onTo)]),
-          ),
+          Expanded(child: Column(children: [row('From', from, onFrom), const Divider(height: 1), row('To', to, onTo)])),
           const SizedBox(width: 8),
           IconButton.outlined(
             tooltip: 'Swap from and to',
             onPressed: onSwap,
             style: IconButton.styleFrom(
-                foregroundColor: AppColors.primary, side: const BorderSide(color: AppColors.line)),
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.line),
+            ),
             icon: const Icon(Icons.swap_vert, size: 20),
           ),
         ],

@@ -235,6 +235,33 @@ Marker areaMarker(Area area, {required int count, required bool selected, requir
   );
 }
 
+/// The + and − buttons every map has. Inside a map's children no [map] is needed.
+class ZoomButtons extends StatelessWidget {
+  const ZoomButtons({super.key, this.map, this.axis = Axis.vertical});
+
+  final MapController? map;
+  final Axis axis;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = map ?? MapController.of(context);
+    void zoom(double by) {
+      final camera = controller.camera;
+      controller.move(camera.center, (camera.zoom + by).clamp(9, 18));
+    }
+
+    return Flex(
+      direction: axis,
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        MapButton(icon: Icons.add, tooltip: 'Zoom in', onPressed: () => zoom(1)),
+        MapButton(icon: Icons.remove, tooltip: 'Zoom out', onPressed: () => zoom(-1)),
+      ],
+    );
+  }
+}
+
 /// Round white button that floats over a map.
 class MapButton extends StatelessWidget {
   const MapButton({super.key, required this.icon, required this.tooltip, required this.onPressed, this.on = false});

@@ -139,6 +139,16 @@ void main() {
     await tick(tester);
     await tester.drag(find.byType(FlutterMap), const Offset(0, 120));
     await tick(tester);
+    final before = camera(tester);
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tick(tester);
+    expect(camera(tester).zoom, closeTo(before.zoom + 1, 0.01));
+    await tester.tap(find.byTooltip('Zoom out'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Zoom out'));
+    await tick(tester);
+    expect(camera(tester).zoom, closeTo(before.zoom - 1, 0.01));
+    expect(camera(tester).center.latitude, closeTo(before.center.latitude, 0.0001)); // the pin has not moved
     final under = camera(tester).center;
     await tester.tap(find.text('Use this point'));
     await tick(tester);

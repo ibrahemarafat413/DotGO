@@ -187,6 +187,7 @@ class _RouteMapState extends ConsumerState<RouteMap> {
               ],
             ),
           ),
+          Positioned(left: 10, bottom: 10, child: ZoomButtons(map: _map, axis: Axis.horizontal)),
           if (road != null)
             Positioned(
               left: 10,

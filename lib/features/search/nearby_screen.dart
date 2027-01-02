@@ -198,6 +198,7 @@ class _NearbyMap extends StatelessWidget {
             ),
             const LiveMeLayer(),
             const MapCredit(),
+            const Positioned(left: 10, bottom: 10, child: ZoomButtons(axis: Axis.horizontal)),
           ],
         ),
       ),
